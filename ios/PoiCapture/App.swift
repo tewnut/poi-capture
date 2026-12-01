@@ -447,6 +447,13 @@ struct SettingsView: View {
                     }
                 }
             }
+            Section(header: Text("Offline road data")) {
+                NavigationLink { RoadPacksView() } label: {
+                    LabeledContent(NSLocalizedString("Offline road data", comment: ""),
+                                   value: RoadPackStore.shared.installed.isEmpty ? NSLocalizedString("None", comment: "")
+                                       : RoadPackStore.shared.installed.map { $0.name }.joined(separator: ", "))
+                }
+            }
             Section(header: Text("Tasks")) {
                 NavigationLink { TasksView() } label: {
                     LabeledContent(NSLocalizedString("Tasks", comment: ""),

@@ -308,7 +308,20 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     private func loadRoads() {
         if roadFetching || Date() < roadRetryAt { return }
-        let cells = ride.cellsToLoad()
+        // offline road packs first: a cell a pack covers needs no network (even one without road)
+        var fromPack = false
+        let cells = ride.cellsToLoad().filter { c in
+            guard let hit = RoadPackStore.shared.cell(c) else { return true }
+            if ride.cellLoadedPack(cell: c, cellJson: hit.json, source: hit.source) >= 0 { fromPack = true; return false }
+            return true                                            // unreadable: ask Overpass
+        }
+        if fromPack {
+            roadData = "ok"
+            for w in ride.drainNewWays() { waysFile?.append(w) }
+            doc = SweepExport.shared.withRide(session: doc, ride: ride)
+            store.saveSweepDoc(sessionId, doc)
+            updateStatus()
+        }
         guard let cell = cells.first else { return }
         for c in cells.dropFirst() { ride.cellFailed(cell: c) }      // one at a time; the rest on the next fixes
         roadFetching = true
