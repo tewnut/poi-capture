@@ -164,4 +164,28 @@ class IosParityTest {
         Exporter.writeTrackGeoJson(store.trackFile("s_m"), w)
         assertEquals(JSONObject(w.toString()).toString(), JSONObject(SweepExport.trackGeoJson(lines)).toString())
     }
+
+    @Test fun signTextReadsTheSame() {
+        val texts = listOf("PHỞ BÒ GIA TRUYỀN", "Café Giảng · 0912 345 678", "ĐC: 45/3 Đường Lê Lợi, Q.1", "SN 7, ngõ 12",
+            "102b Hàng Bông", "Tổng đài 1900 1234", "+84 912 345 678", "NHÀ THUỐC LONG CHÂU\nĐT 024 3825 1234",
+            "SỬA XE - VÁ LỐP", "Bunny house", "Số 12 Phố Huế, năm 2024", "Tạp Hoá Minh Anh", "ỐC LUỘC · BÚN ỐC", "Øresund")
+        for (t in texts) {
+            assertEquals(t, SignText.fold(t), SignRead.fold(t))
+            assertEquals(t, SignText.phones(t), SignRead.phones(t))
+            assertEquals(t, SignText.houseNumber(t), SignRead.houseNumber(t))
+            assertEquals(t, SignText.category(t), SignRead.category(t))
+        }
+        val lines = listOf(Triple("Coca-Cola", 220, null), Triple("PHỞ THÌN", 180, null), Triple("ĐT: 0912 345 678", 90, null),
+            Triple("IIHETLIIIII", 562, intArrayOf(128, 1554, 200, 2116)), Triple("U CHO THUẾ", 122, intArrayOf(-2, 726, 220, 848)),
+            Triple("Số 13 Lò Đúc", 100, null))
+        val a = SignText.read(lines.map { TextLine(it.first, it.second, it.third) })
+        val b = SignRead.read(lines.map { SignLine(it.first, it.second, it.third) })
+        assertEquals(a.name, b.name)
+        assertEquals(a.phones, b.phones)
+        assertEquals(a.houseNumber, b.houseNumber)
+        assertEquals(a.category, b.category)
+        // the same export fields; only the engine differs
+        val ja = a.toJson().put("engine", "apple-vision")
+        assertEquals(ja.toString(), JSONObject(b.toJson()).toString())
+    }
 }

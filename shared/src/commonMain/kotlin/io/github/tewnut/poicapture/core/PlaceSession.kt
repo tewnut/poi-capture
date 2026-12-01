@@ -37,6 +37,7 @@ data class PlacePhoto(
     val exposureS: Double? = null,
     val iso: Int? = null,
     val roadName: String? = null,
+    val ocr: SignHints? = null,              // what the phone read on the photo (Apple Vision), null = not read
 )
 
 data class PlaceRecord(
@@ -89,6 +90,7 @@ object PlaceSession {
         put("facadeDistanceM", r1(d))
         put("facadeSource", if (p.distanceM != null) (p.distanceSource ?: "measured") else "onFoot")
         put("facadeLat", n(est?.lat)); put("facadeLon", n(est?.lon))
+        p.ocr?.let { put("ocr", Json.parseToJsonElement(it.toJson())) }
     }
 
     /** One place (manifest `pois[]`) with its photos in shooting order; the first photo is the cover. */
@@ -108,6 +110,9 @@ object PlaceSession {
         putJsonArray("photos") { mine.forEach { add(JsonPrimitive(it.id)) } }
         put("cover", n(mine.firstOrNull()?.id))
         if (mine.isEmpty()) put("noPhotos", true)
+        // what the phone read on all its photos, merged (Android: SignText.merge without the lines)
+        val read = SignRead.merge(mine.mapNotNull { it.ocr })
+        put("read", read?.let { r -> JsonObject(Json.parseToJsonElement(r.toJson()).let { it as JsonObject }.filterKeys { it != "lines" }) } ?: JsonNull)
     }
 
     /** The whole manifest.json of a Place capture session, pretty printed. */

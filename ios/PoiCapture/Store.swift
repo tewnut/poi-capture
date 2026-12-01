@@ -26,6 +26,30 @@ struct PhotoRecord: Codable, Identifiable {
     var exposureS: Double?
     var iso: Int?
     var roadName: String?
+    /** What Apple Vision read on the photo (nil: not read yet, [] : read, nothing found). */
+    var ocrLines: [OcrLine]?
+}
+
+/** One line of text read on a photo: the text, its height and its box [left, top, right, bottom] in photo pixels. */
+struct OcrLine: Codable {
+    var text: String
+    var heightPx: Int
+    var box: [Int]?
+
+    var shared: SignLine {
+        let b: KotlinIntArray? = box.flatMap { v in
+            guard v.count == 4 else { return nil }
+            let a = KotlinIntArray(size: 4)
+            for (i, x) in v.enumerated() { a.set(index: Int32(i), value: Int32(x)) }
+            return a
+        }
+        return SignLine(text: text, heightPx: Int32(heightPx), box: b)
+    }
+}
+
+extension PhotoRecord {
+    /** The reading of this photo for the shared rules (nil: not read yet). */
+    var hints: SignHints? { ocrLines.map { SignRead.shared.read(lines: $0.map { $0.shared }) } }
 }
 
 struct PlaceRec: Codable, Identifiable {
@@ -34,7 +58,11 @@ struct PlaceRec: Codable, Identifiable {
     var lat: Double?
     var lon: Double?
     var accuracyM: Double?
-    var status: String = "new"
+    var status: String = "new"        // new | exists | closed | moved
+    /** The pin the contributor put on the building ("Pin & status"), when the GPS position was not right. */
+    var pinLat: Double?
+    var pinLon: Double?
+    var note: String?
 }
 
 struct CaptureSession: Codable, Identifiable {
@@ -187,11 +215,13 @@ final class SessionStore: ObservableObject {
                        distanceM: p.distanceM.map { KotlinDouble(value: $0) }, distanceSource: p.distanceM == nil ? nil : "lidar",
                        widthPx: Int32(p.widthPx), heightPx: Int32(p.heightPx), hFovDeg: p.hFovDeg.map { KotlinDouble(value: $0) },
                        orientation: p.orientation, exposureS: p.exposureS.map { KotlinDouble(value: $0) },
-                       iso: p.iso.map { KotlinInt(value: Int32($0)) }, roadName: p.roadName)
+                       iso: p.iso.map { KotlinInt(value: Int32($0)) }, roadName: p.roadName, ocr: p.hints)
         }
         let places = s.places.map { r in
             PlaceRecord(id: r.id, createdMs: r.createdMs, lat: r.lat.map { KotlinDouble(value: $0) }, lon: r.lon.map { KotlinDouble(value: $0) },
-                        accuracyM: r.accuracyM.map { KotlinDouble(value: $0) }, status: r.status, fields: [:], pinLat: nil, pinLon: nil)
+                        accuracyM: r.accuracyM.map { KotlinDouble(value: $0) }, status: r.status,
+                        fields: (r.note ?? "").isEmpty ? [:] : ["note": r.note ?? ""],
+                        pinLat: r.pinLat.map { KotlinDouble(value: $0) }, pinLon: r.pinLon.map { KotlinDouble(value: $0) })
         }
         return PlaceSession.shared.manifest(s: info, photos: photos, places: places, exportedMs: nowMs())
     }
