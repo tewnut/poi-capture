@@ -206,4 +206,26 @@ class IosParityTest {
         val stored = org.json.JSONArray(SiteTasks.encode(b))
         assertEquals(FieldTasks.toJson(a[0]).toString(), stored.getJSONObject(0).toString())
     }
+
+    @Test fun roadPacksReadTheSame() {
+        // the road filter the packs are built with: a pack built with another one is refused on both phones
+        assertEquals(Overpass.SKIP_AREA, RideRoads.SKIP_AREA)
+        assertEquals(RoadCells.SIZE, RideRoads.CELL_DEG, 0.0)
+        val ways = listOf(Way(123L, "Hàng Bông", "", "residential", "", listOf(LatLon(21.0301234, 105.8501234), LatLon(21.0312, 105.8523)), piece = 0),
+            Way(123L, "Hàng Bông", "", "residential", "", listOf(LatLon(21.0312, 105.8523), LatLon(21.0331, 105.8549)), piece = 1),
+            Way(456L, "", "QL1A", "trunk", "yes", listOf(LatLon(21.0, 105.8), LatLon(21.001, 105.802)), piece = 3))
+        val cell = JSONObject().put("w", org.json.JSONArray().apply { ways.forEach { put(RoadPack.encode(it)) } }).toString()
+        val a = ways.map { RoadPack.decode(RoadPack.encode(it)) }
+        val b = RideRoads.parsePackCell(cell)!!
+        assertEquals(a.map { listOf(it.id, it.piece, it.name, it.ref, it.highway, it.oneway, it.geometry) },
+            b.map { listOf(it.id, it.piece, it.name, it.ref, it.highway, it.oneway, it.geometry) })
+        // the catalogue: the same packs and urls
+        val body = """{"format":2,"packs":[{"id":"ha-noi","name":"Hà Nội","version":"2026-11-08","bytes":7400000,"sha256":"ab",
+            "url":"ha-noi.zip","bbox":[20.5,105.2,21.4,106.1],"outline":[[[20.5,105.2],[21.4,105.2],[21.4,106.1]]]}]}"""
+        val base = "https://github.com/tewnut/poi-capture/releases/download/roadpacks/index.json"
+        val x = io.github.tewnut.poicapture.net.RoadSource.parseCatalogue(body, base)
+        val y = PackCatalog.parse(body, base)
+        assertEquals(x.map { listOf(it.id, it.name, it.version, it.bytes, it.sha256, it.url, it.south, it.west, it.north, it.east, it.outline) },
+            y.map { listOf(it.id, it.name, it.version, it.bytes, it.sha256, it.url, it.south, it.west, it.north, it.east, it.outline) })
+    }
 }

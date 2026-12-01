@@ -70,7 +70,7 @@ class RideMatch(val way: RideWay, val point: LatLon, val distanceM: Double, val 
  */
 object RideRoads {
     const val CELL_DEG = 0.005
-    private const val SKIP_AREA = "footway|path|steps|cycleway|pedestrian|bridleway|corridor|elevator|platform|proposed|" +
+    const val SKIP_AREA = "footway|path|steps|cycleway|pedestrian|bridleway|corridor|elevator|platform|proposed|" +
         "construction|service|track|bus_guideway|raceway|abandoned|razed"
 
     /** The configured server first, then public mirrors (the main instance is often busy). */
@@ -129,6 +129,35 @@ object RideRoads {
             val g = runCatching { w["geometry"]?.jsonArray }.getOrNull() ?: emptyList()
             RideWay(id, tags.text("name"), tags.text("ref"), tags.text("highway"), tags.text("oneway"),
                 g.mapNotNull { p -> runCatching { p.jsonObject }.getOrNull()?.let { q -> q.num("lat")?.let { la -> q.num("lon")?.let { lo -> LatLon(la, lo) } } } })
+        }
+    }
+
+    /**
+     * One cell of an offline road pack (tools/roadpack: cells/<x>_<y>.json = {"w": [piece, ...]}, each piece
+     * [osmId, piece, name, ref, highway, oneway, [lat0e6, lon0e6, dlat, dlon, ...]] in delta-coded microdegrees; the
+     * Android app's RoadPack.decode). "" = a cell the pack covers with no road: no way, and no need to ask Overpass.
+     * Null when the text is not a pack cell.
+     */
+    fun parsePackCell(json: String): List<RideWay>? {
+        if (json.isBlank()) return emptyList()
+        val w = runCatching { Json.parseToJsonElement(json).jsonObject["w"]?.jsonArray }.getOrNull() ?: return null
+        return w.mapNotNull { el ->
+            val a = runCatching { el.jsonArray }.getOrNull() ?: return@mapNotNull null
+            if (a.size < 7) return@mapNotNull null
+            fun str(i: Int) = (a[i] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull ?: ""
+            val id = (a[0] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+            val piece = (a[1] as? JsonPrimitive)?.intOrNull ?: 0
+            val c = runCatching { a[6].jsonArray }.getOrNull() ?: return@mapNotNull null
+            val pts = ArrayList<LatLon>(c.size / 2)
+            var lat = 0L; var lon = 0L
+            var i = 0
+            while (i + 1 < c.size) {
+                lat += (c[i] as? JsonPrimitive)?.longOrNull ?: 0L
+                lon += (c[i + 1] as? JsonPrimitive)?.longOrNull ?: 0L
+                pts += LatLon(lat / 1e6, lon / 1e6)
+                i += 2
+            }
+            RideWay(id, str(2), str(3), str(4), str(5), pts, piece)
         }
     }
 
@@ -200,7 +229,7 @@ class SweepRide(target: String, val hand: Boolean, val maxAccuracyM: Double, val
     private val newWays = ArrayList<RideWay>()
     private val sources = ArrayList<String>()
 
-    /** Where the road data came from (session.road.sources): "overpass" on the iPhone (no offline packs yet). */
+    /** Where the road data came from (session.road.sources): "overpass", or "pack:<id>@<version>" for an offline pack. */
     val roadSources: List<String> get() = sources.toList()
     val waysLoaded: Int get() = ways.size
     /** Some cell around the rider has been loaded (the road can be named). */
@@ -220,6 +249,20 @@ class SweepRide(target: String, val hand: Boolean, val maxAccuracyM: Double, val
     fun cellLoaded(cell: String, body: String, source: String): Int {
         loading.remove(cell)
         val list = RideRoads.parseWays(body) ?: return -1
+        loaded.add(cell)
+        for (w in list) if (ways.put(w.key, w) == null) newWays.add(w)
+        if (source !in sources) sources.add(source)
+        fixLatLon?.let { rematch(it) }
+        return list.size
+    }
+
+    /**
+     * A cell from an offline road pack ([RideRoads.parsePackCell]; "" = covered, no road): the same as an Overpass
+     * answer, the ways keeping their pieces. Returns the number of ways, -1 when the text was not a pack cell.
+     */
+    fun cellLoadedPack(cell: String, cellJson: String, source: String): Int {
+        loading.remove(cell)
+        val list = RideRoads.parsePackCell(cellJson) ?: return -1
         loaded.add(cell)
         for (w in list) if (ways.put(w.key, w) == null) newWays.add(w)
         if (source !in sources) sources.add(source)
