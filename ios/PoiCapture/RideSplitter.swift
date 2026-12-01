@@ -91,7 +91,7 @@ enum RideSplitter {
             rec.exportedMs = nil
             rec.uploadedMs = nil
             rec.photoCount = mine.count
-            rec.distanceM = SweepExport.shared.distanceM(lines: trackLines, maxAccuracyM: 30)
+            rec.distanceM = TrackLine.shared.distanceM(lines: trackLines, maxAccuracyM: 30)
             rec.parentId = sessionId
             rec.part = k + 1
             if let data = try? JSONEncoder().encode(rec) {      // last: a part is listed only once it is complete
