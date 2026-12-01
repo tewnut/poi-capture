@@ -226,3 +226,4 @@
 "Task here: %@" = "Việc ở đây: %@";
 "GPS lost: photos use the last position (%d s old)" = "Mất GPS: ảnh dùng vị trí cuối cùng (cách đây %d giây)";
 "%d signs · %@" = "%d biển báo · %@";
+"%d house numbers · %@" = "%d số nhà · %@";

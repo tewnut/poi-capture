@@ -40,6 +40,10 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
     /** Traffic-signs ride: photos the detector saw a sign on, and the last one seen ("P.102 Cấm đi ngược chiều"). */
     @Published private(set) var signsSeen = 0
     @Published private(set) var lastSign: String?
+    /** House-number ride: photos with a likely house number, and the last number read. */
+    @Published private(set) var platesSeen = 0
+    @Published private(set) var lastPlate: String?
+    private var plateBusy = false                // main thread
 
     private let ride: SweepRide
     private let timer: SweepShotTimer
@@ -475,6 +479,7 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
         let boosted = auto && target == "signs" && boost.active(nowNs: en)
         let overlap: String
         if auto { overlap = timer.shot() } else { timer.signShot(); overlap = "" }
+        let road = ride.roadName
         let item = ride.photoItem(id: id, tMs: t, elapsedNanos: en, trigger: trigger, gpsFresh: gpsOk, motionJson: motionJson(en),
                                   overlapJson: overlap, targetRotationDeg: targetRotationDeg)
         if ride.changed { sessionChanged() }
@@ -500,6 +505,11 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
             if boosted, var o = jsonObject(line) { o["signBoost"] = self.boost.factor; line = jsonText(o) }
             self.items?.append(line)
             if self.target == "signs" { self.findSigns(itemId: id, jpeg: shot.jpeg) }
+            if self.target == "addresses" {
+                let o = shot.exifOrientation
+                let upright = (5...8).contains(o) ? (shot.height, shot.width) : (shot.width, shot.height)
+                self.readPlates(itemId: id, jpeg: shot.jpeg, widthPx: upright.0, heightPx: upright.1, roadName: road)
+            }
             self.photos += 1
             self.lastError = nil
             if r.warnRider { self.blurryUntil = Date().addingTimeInterval(10) }
@@ -565,6 +575,42 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
                     self.signsSeen += 1
                     self.lastSign = name
                 }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- house numbers (Android CaptureService.readPlates)
+
+    /**
+     * House-number ride: the numbers on a saved photo (Apple Vision, ~1 s), sorted by the shared HouseNumbers rules (the
+     * lines grouped into blocks first: Vision gives lines only). The item gets `plates` / `platesDropped` as a hint for
+     * the agent; the rider a live count. A photo that comes while one is being read is skipped.
+     */
+    private func readPlates(itemId: String, jpeg: Data, widthPx: Int, heightPx: Int, roadName: String?) {
+        guard !plateBusy else { return }
+        plateBusy = true
+        SignReader.read(jpeg: jpeg, widthPx: widthPx, heightPx: heightPx) { [weak self] ocr in
+            guard let self else { return }
+            self.plateBusy = false
+            let lines = HouseNumbers.shared.groupBlocks(lines: ocr.map { l in
+                let box: KotlinIntArray? = l.box.flatMap { v in
+                    guard v.count == 4 else { return nil }
+                    let a = KotlinIntArray(size: 4)
+                    for (i, x) in v.enumerated() { a.set(index: Int32(i), value: Int32(x)) }
+                    return a
+                }
+                return HouseNumbers.Line(text: l.text, box: box, block: -1)
+            })
+            let hints = HouseNumbers.shared.read(lines: lines, photoH: Int32(heightPx), roadName: roadName)
+            guard let patch = jsonObject(HouseNumbers.shared.platesJson(hints: hints)) else { return }
+            self.items?.rewrite { line in
+                guard line.contains(itemId), var o = jsonObject(line), o["id"] as? String == itemId else { return nil }
+                for (k, v) in patch { o[k] = v }
+                return jsonText(o)
+            }
+            if let best = HouseNumbers.shared.bestNumber(hints: hints) {
+                self.platesSeen += 1
+                self.lastPlate = best
             }
         }
     }

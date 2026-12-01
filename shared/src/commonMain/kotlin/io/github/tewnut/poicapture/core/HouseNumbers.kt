@@ -1,5 +1,11 @@
 package io.github.tewnut.poicapture.core
 
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
 /**
  * House-number hints on a house-number ride (docs/sweep-targets.md): which of the text lines the phone read on a
  * photo look like a house number ("12", "12A", "12/3", "38/1", "170-172", "K12"), and which only look like one.
@@ -112,6 +118,50 @@ object HouseNumbers {
      * smaller text), each number once. [photoH]: the photo's height as the boxes see it (upright); [roadName]: the
      * road being ridden.
      */
+    /**
+     * Lines read without blocks (Apple Vision on the iPhone gives lines only) grouped into blocks as ML Kit's: lines
+     * stacked close together (the gap under one line less than the taller one's height), overlapping across and of a
+     * similar size are one block. Lines that already have a block, or no box, keep theirs (no box: a block alone).
+     */
+    fun groupBlocks(lines: List<Line>): List<Line> {
+        if (lines.any { it.block >= 0 }) return lines
+        val parent = IntArray(lines.size) { it }
+        fun root(i: Int): Int { var r = i; while (parent[r] != r) r = parent[r]; return r }
+        for (i in lines.indices) for (j in i + 1 until lines.size) {
+            val a = lines[i].box ?: continue
+            val b = lines[j].box ?: continue
+            val ha = (a[3] - a[1]).coerceAtLeast(1); val hb = (b[3] - b[1]).coerceAtLeast(1)
+            val gap = maxOf(a[1], b[1]) - minOf(a[3], b[3])                // < 0: they overlap up / down
+            val across = minOf(a[2], b[2]) - maxOf(a[0], b[0])             // > 0: they overlap across
+            val similar = maxOf(ha, hb) <= 2.5 * minOf(ha, hb)
+            if (gap < maxOf(ha, hb) && across > 0 && similar) parent[root(j)] = root(i)
+        }
+        val ids = HashMap<Int, Int>()
+        return lines.mapIndexed { i, l -> Line(l.text, l.box, ids.getOrPut(root(i)) { ids.size }) }
+    }
+
+    /**
+     * A photo item's `plates` / `platesDropped` (Android CaptureService.readPlates): each hint {text, heightPx, box?,
+     * kind, why, line, hFrac, yFrac, src}; the DROP hints apart. One JSON object with both keys.
+     */
+    fun platesJson(hints: List<Hint>): String {
+        fun one(h: Hint) = buildJsonObject {
+            put("text", h.text); put("heightPx", h.heightPx)
+            h.box?.let { b -> put("box", buildJsonArray { b.forEach { add(JsonPrimitive(it)) } }) }
+            put("kind", h.kind.json); put("why", h.why?.let { JsonPrimitive(it) } ?: JsonNull); put("line", h.line)
+            put("hFrac", h.hFrac?.let { JsonPrimitive(it) } ?: JsonNull); put("yFrac", h.yFrac?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("src", h.src)
+        }
+        val (dropped, kept) = hints.partition { it.kind == Kind.DROP }
+        return buildJsonObject {
+            put("plates", buildJsonArray { kept.forEach { add(one(it)) } })
+            put("platesDropped", buildJsonArray { dropped.forEach { add(one(it)) } })
+        }.toString()
+    }
+
+    /** The rider's live line: the first likely house number, if any. */
+    fun bestNumber(hints: List<Hint>): String? = hints.firstOrNull { it.kind == Kind.NUMBER }?.text
+
     fun read(lines: List<Line>, photoH: Int, roadName: String?): List<Hint> {
         val street = streetNumber(roadName)
         val blocks = lines.filter { it.block >= 0 }.groupBy { it.block }
