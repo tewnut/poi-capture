@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import CoreLocation
 import SwiftUI
 import Shared
@@ -25,12 +26,16 @@ struct CaptureView: View {
     @State private var flash = false
     @State private var confirmEnd = false
     @State private var note: String?
+    /** The place "Pin & status…" is open on. */
+    @State private var details: PlaceRec?
     private let geocoder = CLGeocoder()
 
     var body: some View {
         let fresh = location.freshFix
         ZStack {
-            CameraPreview(session: camera.session).ignoresSafeArea()
+            // the volume buttons (and Camera Control) shoot too, as Android's volume keys (iOS 17.2+)
+            CameraPreview(session: camera.session, onShutter: { if location.freshFix != nil && !busy && camera.ready { shoot() } })
+                .ignoresSafeArea()
             if flash { Color.white.opacity(0.5).ignoresSafeArea() }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -41,6 +46,11 @@ struct CaptureView: View {
                             .font(.headline).foregroundStyle(.white).shadow(radius: 3)
                         Text(String(format: NSLocalizedString("Place %d · %d photos", comment: ""), max(session.places.count, 1), currentPhotos))
                             .font(.subheadline).foregroundStyle(.white).shadow(radius: 3)
+                        if let r = readLine {
+                            Text(r.text).font(.subheadline.bold()).padding(8)
+                                .background(r.found ? Color.black.opacity(0.6) : Color.orange, in: RoundedRectangle(cornerRadius: 10))
+                                .foregroundStyle(.white)
+                        }
                         if let note { Text(note).font(.subheadline.bold()).padding(8).background(.orange, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white) }
                     }
                     Spacer()
@@ -49,8 +59,12 @@ struct CaptureView: View {
                 }
                 Spacer()
                 HStack(spacing: 16) {
-                    Button { donePlace() } label: { Text("Next place").bold().padding(.horizontal, 6) }
-                        .buttonStyle(.borderedProminent).tint(.blue).disabled(currentPhotos == 0)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button { if let p = detailsPlace { details = p } } label: { Text("Pin & status…").padding(.horizontal, 6) }
+                            .buttonStyle(.bordered).tint(.white).disabled(detailsPlace == nil)
+                        Button { donePlace() } label: { Text("Next place").bold().padding(.horizontal, 6) }
+                            .buttonStyle(.borderedProminent).tint(.blue).disabled(currentPhotos == 0)
+                    }
                     Spacer()
                     Button { shoot() } label: {
                         Circle().strokeBorder(.white, lineWidth: 5).background(Circle().fill(.white.opacity(fresh == nil ? 0.3 : 0.9)))
@@ -70,6 +84,14 @@ struct CaptureView: View {
         }
         .onAppear { camera.start(); location.start(); UIDevice.current.beginGeneratingDeviceOrientationNotifications(); UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { camera.stop(); UIApplication.shared.isIdleTimerDisabled = false }
+        .sheet(item: $details) { p in
+            PlaceDetailsView(place: p, photoCount: session.photos.filter { $0.placeId == p.id }.count, read: read(of: p.id)?.text) { saved in
+                if let i = session.places.firstIndex(where: { $0.id == saved.id }) {
+                    session.places[i] = saved
+                    store.save(session)
+                }
+            }
+        }
         .confirmationDialog("End this session?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End and save") { end() }
             Button("Keep recording", role: .cancel) {}
@@ -77,6 +99,30 @@ struct CaptureView: View {
     }
 
     private var currentPhotos: Int { session.photos.filter { $0.placeId == placeId }.count }
+
+    /** "Pin & status…" is about the place being shot, else the last one finished. */
+    private var detailsPlace: PlaceRec? {
+        if let id = placeId { return session.places.first { $0.id == id } }
+        return session.places.last
+    }
+
+    /** What was read on the current place's photos (Android "Đọc được: …"), or that nothing could be read yet. */
+    private var readLine: (text: String, found: Bool)? {
+        guard let id = placeId else { return nil }
+        return read(of: id)
+    }
+
+    private func read(of id: String) -> (text: String, found: Bool)? {
+        let readings = session.photos.filter { $0.placeId == id }.compactMap { $0.hints }
+        guard !readings.isEmpty else { return nil }
+        if let m = SignRead.shared.merge(readings: readings) {
+            let parts = [m.name, m.phones.first, SignCategory.label(m.category)].compactMap { $0 }.filter { !$0.isEmpty }
+            if !parts.isEmpty {
+                return (String(format: NSLocalizedString("Read on the sign: %@", comment: ""), parts.joined(separator: " · ")), true)
+            }
+        }
+        return (NSLocalizedString("No text read on this place's photos yet. Shoot the sign closer and straighter.", comment: ""), false)
+    }
 
     /** GPS lost (or not yet): nothing is recorded until it is back. */
     private var gpsLost: some View {
@@ -111,6 +157,11 @@ struct CaptureView: View {
                                               orientation: shot.orientation, exposureS: shot.exposureS, iso: shot.iso, roadName: nil))
             store.save(session)
             note = nil
+            SignReader.read(jpeg: shot.jpeg, widthPx: shot.widthPx, heightPx: shot.heightPx) { lines in
+                guard let i = session.photos.firstIndex(where: { $0.id == id }) else { return }
+                session.photos[i].ocrLines = lines
+                store.save(session)
+            }
             withAnimation(.easeOut(duration: 0.12)) { flash = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { flash = false }
             nameStreet(photoId: id, at: fix)
@@ -155,10 +206,18 @@ struct CaptureView: View {
 
 struct CameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
+    /** A hardware shutter press (volume buttons, Camera Control) while this preview is on screen; nil: ignored. */
+    var onShutter: (() -> Void)? = nil
+
     func makeUIView(context: Context) -> PreviewView {
         let v = PreviewView()
         v.layer.session = session
         v.layer.videoGravity = .resizeAspectFill
+        if #available(iOS 17.2, *), let shutter = onShutter {
+            // one photo per press, when the button is let go; the system no longer changes the volume meanwhile
+            let i = AVCaptureEventInteraction { event in if event.phase == .ended { shutter() } }
+            v.addInteraction(i)
+        }
         return v
     }
     func updateUIView(_ v: PreviewView, context: Context) {}
