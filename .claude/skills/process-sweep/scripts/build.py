@@ -1122,7 +1122,8 @@ def snap_to_unit(lat, lon, how, u):
     return clat, clon, new
 
 
-def build(work, out, best_n=2, keep_all=False, door_folder=None):
+def build(work, out, best_n=2, keep_all=False, door_folder=None, model=None):
+    model = result.agent_model(out, model)
     photos = json.load(open(os.path.join(work, 'photos.json'), encoding='utf-8'))
     session = json.load(open(os.path.join(work, 'session.json'), encoding='utf-8'))
     spec = json.load(open(os.path.join(work, 'places.json'), encoding='utf-8'))
@@ -1293,7 +1294,7 @@ def build(work, out, best_n=2, keep_all=False, door_folder=None):
                       'name': pl['name'], 'category': pl.get('category'), 'signText': pl.get('signText'),
                       'confidence': pl.get('confidence'), 'note': pl.get('note') or None,
                       'status': pl.get('status') or 'open',
-                      'readBy': 'vision model, from the photos in this folder',
+                      'readBy': result.read_by(model),
                       'street': road, 'streetFrom': road_from,
                       'address': (bblock or {}).get('address') if in_door else None,
                       'phone': None, 'openingHours': None, 'website': None,
@@ -1420,6 +1421,7 @@ def build(work, out, best_n=2, keep_all=False, door_folder=None):
         levels |= {str(u['level']) for u in units if u['level']}
         sw['indoor'] = {'building': building, 'levels': sorted(levels, key=indoor.level_key), 'directory': dir_out,
                         'plans': plan_out, 'planUnits': units_out}
+    sw['processing'] = {'model': model}          # result.write (in write_indexes) reads it from here
     json.dump(sw, open(os.path.join(out, 'sweep.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     write_indexes(out, session)
 
@@ -1569,4 +1571,5 @@ if __name__ == '__main__':
     else:
         n = int(sys.argv[sys.argv.index('--best') + 1]) if '--best' in sys.argv else 2
         dz = arg_path(sys.argv[sys.argv.index('--doors') + 1]) if '--doors' in sys.argv else None
-        build(arg_path(sys.argv[1]), arg_path(sys.argv[2]), best_n=n, keep_all='--keep-all' in sys.argv, door_folder=dz)
+        build(arg_path(sys.argv[1]), arg_path(sys.argv[2]), best_n=n, keep_all='--keep-all' in sys.argv, door_folder=dz,
+              model=result.model_arg(sys.argv))

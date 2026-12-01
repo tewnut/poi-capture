@@ -81,6 +81,7 @@ def main():
                   f"({p['position'].get('source')}) -> " + ', '.join(os.path.basename(x['path']) for x in p['photos']))
         return
     src, readings_f, out = (arg_path(x) for x in sys.argv[1:4])
+    model = build.result.agent_model(out, build.result.model_arg(sys.argv))
     ses, places, track, tmp = load_session(src)
     readings = json.load(open(readings_f, encoding='utf-8'))
     previous = {}
@@ -142,7 +143,7 @@ def main():
         meta = {
             'place': {'name': rd['name'], 'category': rd.get('category'), 'signText': (fields.get('signText') or {}).get('value'),
                       'confidence': rd.get('confidence') or 'high', 'note': rd.get('note') or None,
-                      'status': rd.get('status') or 'open', 'readBy': 'vision model, from the photos in this folder',
+                      'status': rd.get('status') or 'open', 'readBy': build.result.read_by(model),
                       'street': (fields.get('street') or {}).get('value'),
                       'address': None, 'phone': None, 'openingHours': None, 'website': None,
                       'position': {'lat': pos['lat'], 'lon': pos['lon'], 'method': method,
@@ -165,7 +166,8 @@ def main():
         }
         json.dump(meta, open(os.path.join(d, 'place.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     json.dump({'session': {k: ses.get(k) for k in ('id', 'name', 'kind', 'holding', 'startedAt', 'endedAt')},
-               'street': None, 'track': track or [[s[1], s[2]] for s in shots], 'photos': shots},
+               'street': None, 'track': track or [[s[1], s[2]] for s in shots], 'photos': shots,
+               'processing': {'model': model}},
               open(os.path.join(out, 'sweep.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     json.dump([], open(os.path.join(out, 'removals.json'), 'w', encoding='utf-8'))
     build.write_indexes(out, {'id': ses.get('id'), 'name': ses.get('name'), 'kind': 'poi'})

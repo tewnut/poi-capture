@@ -504,7 +504,8 @@ def read_session(zip_path: str) -> dict:
                     doc = json.loads(z.read(n))
                     s = doc.get('session') or {}
                     return {'sessionId': s.get('id'), 'name': s.get('name'), 'kind': s.get('kind'),
-                            'target': s.get('target'), 'street': ride_streets(doc), 'building': building_name(doc)}
+                            'target': s.get('target'), 'street': ride_streets(doc), 'building': building_name(doc),
+                            'model': (doc.get('processing') or {}).get('model')}
     except (zipfile.BadZipFile, ValueError, KeyError, AttributeError):
         pass
     return {}
@@ -516,7 +517,7 @@ def push_metadata(info: dict, filename: str, type_: str, session_id: str | None,
     return {'filename': filename, 'filetype': 'application/zip', 'type': type_,
             'sessionId': session_id or info.get('sessionId'), 'name': name or info.get('name'),
             'kind': info.get('kind'), 'target': info.get('target'),
-            'street': info.get('street'), 'building': info.get('building'),
+            'street': info.get('street'), 'building': info.get('building'), 'model': info.get('model'),
             'createdAt': datetime.now(timezone.utc).isoformat(timespec='seconds')}
 
 

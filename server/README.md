@@ -27,7 +27,8 @@ Upload metadata the clients send: `filename`, `filetype`, `type` (`raw-session` 
 `name`, `kind` (`sweep` | `poi` | `indoor`), `target` (a sweep's purpose: `shops` | `addresses` | `signs`,
 docs/sweep-targets.md; missing = `shops`), `createdAt`, and from the phone `photoCount`; `street` (the ride's main
 street names, at most 3, ", "-joined, ≤ 120 chars) and `building` (an indoor walk's building name), from the phone
-(app 0.21.1+) and from processed results. The server stores metadata as given; the web list reads `target`,
+(app 0.21.1+) and from processed results; `model` (processed results: the LLM that read the photos, from
+result.json `processing.model`). The server stores metadata as given; the web list reads `target`,
 `street` and `building` from it (filter and search before a ride is downloaded).
 
 Finished uploads cannot be deleted through tus (the phone must not remove what the agent has not pulled yet);

@@ -564,7 +564,40 @@ def tasks_for(places, removals, directory=None, plan_units=None):
     return out
 
 
-def write(out):
+# ---- which LLM read the photos (docs: ml plan "record the model of every result"), so batches can be compared
+TOOL = 'Claude Code, skill process-sweep'
+
+
+def model_arg(argv):
+    """`--model <id>` on a command line (build.py, build_place.py, result.py), else None."""
+    return argv[argv.index('--model') + 1] if '--model' in argv and argv.index('--model') + 1 < len(argv) else None
+
+
+def agent_model(out, model=None):
+    """The model id that read the photos: the one given, else the one the build of this folder recorded (sweep.json,
+    written anew by every build), else an earlier result.json, else POI_AGENT_MODEL; None when nobody said."""
+    def clean(v):
+        return v.strip()[:80] if isinstance(v, str) and v.strip() else None
+    if clean(model):
+        return clean(model)
+    for name in ('sweep.json', 'result.json'):
+        f = os.path.join(out, name)
+        if os.path.isfile(f):
+            try:
+                m = clean((json.load(open(f, encoding='utf-8')).get('processing') or {}).get('model'))
+            except (ValueError, AttributeError):
+                m = None
+            if m:
+                return m
+    return clean(os.environ.get('POI_AGENT_MODEL'))
+
+
+def read_by(model):
+    """place.json `readBy`: the model by name when known."""
+    return f'{model} (vision), from the photos in this folder' if model else 'vision model, from the photos in this folder'
+
+
+def write(out, model=None):
     folders = place_folders(out)
     if not folders:
         return None
@@ -586,6 +619,7 @@ def write(out):
     places = [place_entry(d, m, ses.get('id')) for d, m in metas]
     ind = sw.get('indoor') or {}
     res = {'schema': 'poi-result/1', 'generatedAt': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+           'processing': {'model': agent_model(out, model), 'tool': TOOL},
            'session': ses, 'track': sw.get('track') or [], 'shots': sw.get('photos') or [],
            'places': places, 'tasks': tasks_for(places, removals, ind.get('directory'), ind.get('planUnits'))}
     if sw.get('indoor') is not None:
@@ -599,4 +633,4 @@ def write(out):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
-    print(write(arg_path(sys.argv[1])))
+    print(write(arg_path(sys.argv[1]), model_arg(sys.argv)))

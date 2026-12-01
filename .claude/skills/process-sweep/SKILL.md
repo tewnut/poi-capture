@@ -277,8 +277,13 @@ photos): fix those in places.json, then build. `--dry-run` prints without writin
 
 ## 3. Build the place folders
 
+**Say which model read the photos**: pass `--model <id>` (your own model id, e.g. `claude-opus-5-5`) to build.py,
+build_place.py and result.py, or set `POI_AGENT_MODEL`. It goes to result.json `processing.model`, each place.json
+`readBy`, and the processed result's upload metadata `model`, so results of different models can be compared. Later
+runs of result.py on the same folder keep it.
+
 ```
-python <skill>/scripts/build.py <work> <out> [--best N] [--keep-all]
+python <skill>/scripts/build.py <work> <out> [--best N] [--keep-all] --model <your model id>
 ```
 
 `<out>` (ask where if the user has not said; default `~/Documents/poi-sweep-places/<session name>`) is emptied and
