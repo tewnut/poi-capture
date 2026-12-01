@@ -1,0 +1,13 @@
+flowchart LR
+  phone["<b>Điện thoại</b><br/>chỉ ghi vết GPS<br/>camera điện thoại tắt"]
+  cam["<b>Camera 360</b><br/>GoPro MAX: quay video,<br/>đồng bộ bằng mã QR<br/>Ricoh Theta: chụp mỗi 5–20 m<br/>do điện thoại điều khiển"]
+  srv[("<b>Máy chủ</b><br/>raw-session<br/>(chỉ vết GPS)")]
+  pc["<b>Máy xử lý</b><br/>camera360.py: khớp giờ,<br/>cắt khung theo quãng đường,<br/>3 hướng trước / trái / phải"]
+  sweep["<b>Thư mục quét đường</b><br/>→ prepare.py và<br/>các bước như Quét đường"]
+  phone -- "mã QR QPSYNC1 trước camera<br/>(hoặc Wi-Fi của Theta)" --> cam
+  phone -- "tải lên" --> srv
+  srv -- "cloud.py pull" --> pc
+  cam -- "chép file bằng tay<br/>(không qua máy chủ)" --> pc
+  pc --> sweep
+  classDef store fill:#f6f8fa,stroke:#8a8f98
+  class srv store

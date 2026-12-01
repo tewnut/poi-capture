@@ -1,0 +1,28 @@
+flowchart LR
+  subgraph AND["Tại biên: Android"]
+    direction TB
+    a1["<b>ML Kit Text Recognition (Latin)</b><br/>đọc chữ biển hiệu, số nhà"]
+    a2["<b>YOLOX-Nano biển báo</b><br/>ONNX 3,8 MB · nhóm tự huấn luyện"]
+    a3["<b>ML Kit Code Scanner</b><br/>quét QR thiết lập"]
+    a4["<b>ML Kit Document Scanner</b><br/>sơ đồ tầng (trong nhà)"]
+  end
+  subgraph IOS["Tại biên: iPhone"]
+    direction TB
+    i1["<b>Apple Vision</b><br/>đọc chữ biển hiệu"]
+    i2["<b>AVFoundation QR</b><br/>quét QR thiết lập"]
+  end
+  subgraph PC["Tại máy xử lý"]
+    direction TB
+    p1["<b>Agent LLM (Claude, qua Claude Code)</b><br/>đọc ảnh, gom địa điểm, quyết định"]
+    subgraph BLUR["Làm mờ riêng tư (blur.py, OpenCV)"]
+      direction TB
+      p2["<b>YuNet</b> · khuôn mặt"]
+      p3["<b>YOLOX-S</b> · xe → vùng biển số"]
+      p4["<b>LPD-YuNet</b> · biển số"]
+    end
+  end
+  AND -- "gợi ý: ocr, signs" --> p1
+  IOS -- "gợi ý: ocr" --> p1
+  BLUR -- "vùng chưa chắc → agent xác nhận" --> p1
+  classDef team fill:#e8f0fd,stroke:#2f6fdb,stroke-width:2px
+  class a2 team

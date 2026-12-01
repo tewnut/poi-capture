@@ -1,0 +1,20 @@
+flowchart LR
+  packs["<b>Gói dữ liệu đường</b><br/>GitHub release roadpacks<br/>cập nhật hằng tháng từ OSM"]
+  android["<b>Ứng dụng Android</b><br/>Kotlin, APK trên GitHub<br/>và Google Play"]
+  iphone["<b>Ứng dụng iPhone</b><br/>Swift + Kotlin dùng chung<br/>TestFlight / App Store"]
+  server["<b>Máy chủ tải lên</b><br/>Cloudflare Worker poi-capture-cloud<br/>R2 bucket + Durable Object<br/>cron dọn dẹp hằng ngày<br/>poi-uploader.4hum.ai<br/><i>hiện triển khai thủ công</i>"]
+  agent["<b>Agent xử lý</b><br/>Claude Code skill<br/>process-sweep + cloud.py<br/>máy người vận hành"]
+  web["<b>Web duyệt (Reviewer)</b><br/>Vue + Vite, trang tĩnh<br/>Cloudflare Pages"]
+  published["<b>Địa điểm đã xuất bản</b><br/>GeoJSON, CSV, .osm (JOSM)"]
+
+  packs -- tải về --> android
+  android -- chuyến thô --> server
+  iphone -. "chuyến thô (nhánh ios-sweep;<br/>bản phát hành: chỉ chia sẻ file zip)" .-> server
+  server -- lấy chuyến thô --> agent
+  agent -- kết quả --> server
+  server -- kết quả --> web
+  web -- bản duyệt --> server
+  web -- xuất bản --> published
+
+  classDef main fill:#e8f0fd,stroke:#2f6fdb,stroke-width:2px
+  class server main

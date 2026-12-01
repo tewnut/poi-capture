@@ -1,0 +1,15 @@
+flowchart LR
+  phone["<b>1. Điện thoại</b><br/>ghi chuyến đi<br/>ảnh + GPS + hướng camera<br/>gợi ý AI trên máy"]
+  raw[("<b>2. Máy chủ</b><br/>raw-session<br/>(ảnh chưa làm mờ)")]
+  agent["<b>3. Agent xử lý</b><br/>nhận chuyến (claim 12 h)<br/>prepare → đọc ảnh → build<br/>→ bổ sung Google → làm mờ"]
+  res[("<b>4. Máy chủ</b><br/>processed-result")]
+  web["<b>5. Web duyệt</b><br/>checkout · Xác nhận /<br/>Cần đi xem / Từ chối"]
+  pub["<b>6. Xuất bản</b><br/>GeoJSON, CSV, .osm,<br/>Project zip → VMAP"]
+  phone -- "tải lên tự động<br/>(Wi-Fi)" --> raw
+  raw -- "cloud.py pull" --> agent
+  agent -- "cloud.py push" --> res
+  res --> web
+  web -- Publish --> pub
+  web -. "nhiệm vụ đi xem<br/>(file poi-tasks/1)" .-> phone
+  classDef store fill:#f6f8fa,stroke:#8a8f98
+  class raw,res store
