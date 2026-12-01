@@ -30,11 +30,18 @@ on the phone and allow installing from that source. New versions install over th
   blur checked on every photo, road names from OpenStreetMap (Overpass, online), and the ride sent as the same
   `poi-capture/3` zip as an Android ride (manifest.json, track.geojson, imu.csv, frames.csv, photos/), so
   process-sweep reads it the same way.
-- **Place capture**: stop at each shop, photograph it. On iPhones with LiDAR (Pro models) each photo also records the
+- **Place capture**: stop at each shop, photograph it. The phone reads the text on each photo (Apple Vision, with the
+  same rules as Android in shared `SignRead`) and shows "Read on the sign: name · phone · category", or asks to shoot
+  the sign again; photos carry `ocr` and places `read`, as on Android. **Pin & status…** puts the pin on the right
+  building (satellite map) and marks the place new / already on the map / closed / moved, with a note. The volume
+  buttons (and Camera Control) shoot too on iOS 17.2+. On iPhones with LiDAR (Pro models) each photo also records the
   measured distance to the shop front (up to about 5 m, `facadeSource: "lidar"`).
-- **Upload** to the team's server (Settings → Upload server: scan the setup QR, the token kept in the Keychain):
-  automatic when a ride ends (on Wi-Fi by default), as on Android (direct R2 parts; tus for a plain tus server), with
-  the same metadata.
+- **Upload** to the team's server (first run or Settings → Upload server: scan the setup QR, the token kept in the
+  Keychain): automatic when a ride ends (on Wi-Fi by default), as on Android (direct R2 parts; tus for a plain tus
+  server), with the same metadata. The R2 parts go by a background URLSession, so they keep going with the app in
+  the background or the phone locked. After a ride, a summary shows the upload as it goes; a refused access key or a
+  full phone says what to do.
+- **No personal data**: an optional contributor ID (as on Android) instead of an email.
 
 The logic both apps share lives in the Kotlin Multiplatform module `shared/`: capture rules, geometry, photo spacing,
 blur checks, session naming, the Place capture manifest, and for the iPhone's street ride `SweepRide` (fixes, road
@@ -68,9 +75,10 @@ iOS gives an app less than Android does, so an iPhone ride is good but not the s
   before the acceleration estimate settles); the acceleration method is Android only. Held by hand each photo has its
   compass bearing (`compass`; Android fuses it with the gyroscope, `gyroCompass`).
 - **imu.csv** has gyroscope (`g`) and accelerometer (`a`) rows, no rotation-vector rows.
-- **Not yet on the iPhone**: offline road packs, house-number reading and the sign detector on the phone (hints only;
-  the agent reads the photos), denser photos near a sign, cutting a ride per street before upload, hardware shutter
-  keys, Camera 360 and indoor walks. Uploads run while the app is open.
+- **Not yet on the iPhone**: offline road packs, house-number reading and the sign detector on a street ride (hints
+  only; the agent reads the photos), denser photos near a sign, cutting a ride per street before upload, Camera 360
+  and indoor walks. Building a ride's zip and joining its uploaded parts need the app open (the parts themselves go
+  on in the background).
 - **Photo size**: a 16:9 format at the asked long edge or the next size the camera offers (e.g. 3840 x 2160 for 2560;
   house numbers: the largest 16:9 size). No GPS in the photos' EXIF (as on Android; the manifest holds it).
 
