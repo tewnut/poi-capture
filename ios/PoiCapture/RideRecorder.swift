@@ -37,6 +37,9 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
     @Published private(set) var pausedInBackground = false    // photos stopped while the app was in the background
     @Published private(set) var distanceM = 0.0
     @Published private(set) var lastError: String?
+    /** Traffic-signs ride: photos the detector saw a sign on, and the last one seen ("P.102 Cấm đi ngược chiều"). */
+    @Published private(set) var signsSeen = 0
+    @Published private(set) var lastSign: String?
 
     private let ride: SweepRide
     private let timer: SweepShotTimer
@@ -64,6 +67,13 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
     private var finished = false
     private var opened = false
 
+    // traffic-signs ride: the detector (shared model with Android), the boost and the scans
+    private var detector: SignDetector?
+    private let signQueue = DispatchQueue(label: "ride.signs")
+    private var scanBusy = false                 // main thread
+    private var photoSignBusy = false            // main thread
+    private let boost = SignBoost(factor: 2.6, holdNs: 2_000_000_000, edgeGapNs: 1_500_000_000, minScore: 0.5)
+
     // motion, written on the motion queue and read on the main thread
     private let motionLock = NSLock()
     private var gyroRecent: [(Int64, Double)] = []
@@ -82,6 +92,7 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
         super.init()
         ride.photoLongEdge = Int32(target == "addresses" ? 4000 : 2560)
         maxSpeedKmh = Int(ride.maxSpeedKmh)
+        if target == "signs" { timer.boost = boost }
         photoEveryM = ride.photoEveryM
         photos = LineFile.lines(store.itemsURL(sessionId)).count
         started = store.load(sessionId)?.startedMs != nil
@@ -114,6 +125,7 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
         startMotion()
 
         camera.onFrame = { [weak self] f in self?.onFrame(f) }
+        if target == "signs" { openSignDetector() }
         camera.start(longEdge: Int(ride.photoLongEdge))
         tick = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.onTick() }
 
@@ -207,6 +219,10 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
     private func saveCameraInfo() {
         guard !camera.infoJson.isEmpty, var info = jsonObject(camera.infoJson) else { return }
         info["unusableDropped"] = unusableDropped
+        if detector != nil {
+            info["signDetector"] = SignDetector.modelName
+            info["signScan"] = ["seenFrames": Int(boost.seenFrames), "edgeShots": Int(boost.edgeShots), "factor": boost.factor]
+        }
         if camera.tooDark { info["tooDarkSeen"] = true }
         doc = SweepExport.shared.withJson(session: doc, key: "camera", json: jsonText(info))
     }
@@ -444,16 +460,22 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
 
     private var hasLens = false
 
-    /** An auto photo (Android takePhoto): the item with what is known now, then what the camera says. */
-    private func shoot() {
+    /**
+     * A photo (Android takePhoto): the item with what is known now, then what the camera says. [trigger] "auto" (the
+     * timer) or "sign" (a near sign about to leave the frame: no overlap, the spacing starts again from it).
+     */
+    private func shoot(trigger: String = "auto") {
         guard running, !inBackground, camera.ready, !busy, ride.hasFix else { return }
         let gpsOk = fresh
         busy = true
         let id = uid("p_")
         let t = nowMs()
         let en = RideClock.nanos()
-        let overlap = timer.shot()
-        let item = ride.photoItem(id: id, tMs: t, elapsedNanos: en, trigger: "auto", gpsFresh: gpsOk, motionJson: motionJson(en),
+        let auto = trigger == "auto"
+        let boosted = auto && target == "signs" && boost.active(nowNs: en)
+        let overlap: String
+        if auto { overlap = timer.shot() } else { timer.signShot(); overlap = "" }
+        let item = ride.photoItem(id: id, tMs: t, elapsedNanos: en, trigger: trigger, gpsFresh: gpsOk, motionJson: motionJson(en),
                                   overlapJson: overlap, targetRotationDeg: targetRotationDeg)
         if ride.changed { sessionChanged() }
         let o = deviceOrientation
@@ -468,17 +490,82 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
                                             focalLengthMm: shot.focalLengthMm, bytes: Int64(shot.jpeg.count), sharpness: shot.sharpness,
                                             manualShutter: false)
             // a photo with almost no detail (a motorbike passing a metre away) is dropped; the next one comes sooner
-            if r.unusable {
+            if r.unusable && auto {
                 try? FileManager.default.removeItem(at: file)
                 self.timer.retake()
                 self.unusableDropped += 1
                 return
             }
-            self.items?.append(r.json)
+            var line = r.json
+            if boosted, var o = jsonObject(line) { o["signBoost"] = self.boost.factor; line = jsonText(o) }
+            self.items?.append(line)
+            if self.target == "signs" { self.findSigns(itemId: id, jpeg: shot.jpeg) }
             self.photos += 1
             self.lastError = nil
             if r.warnRider { self.blurryUntil = Date().addingTimeInterval(10) }
             self.updateStatus()
+        }
+    }
+
+    // ---------------------------------------------------------------- traffic signs (Android CaptureService)
+
+    /** The detector, loaded once off the main thread; then the preview is scanned 4 times a second. */
+    private func openSignDetector() {
+        camera.onColorFrame = { [weak self] img, tNs in
+            DispatchQueue.main.async { self?.scanFrame(img, tNs) }
+        }
+        signQueue.async { [weak self] in
+            let d = SignDetector.open()
+            DispatchQueue.main.async {
+                guard let self, let d else { return }
+                self.detector = d
+                self.camera.colorEveryNs = 250_000_000
+                self.saveCameraInfo()
+                self.store.saveSweepDoc(self.sessionId, self.doc)
+            }
+        }
+    }
+
+    /** A preview frame: a sign in view makes the photos denser (the timer's boost); a near one at the edge, one photo now. */
+    private func scanFrame(_ img: CGImage, _ tNs: Int64) {
+        guard running, !inBackground, !scanBusy, let d = detector else { return }
+        scanBusy = true
+        signQueue.async { [weak self] in
+            let boxes = d.detect(img)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.scanBusy = false
+                guard let boxes, self.running else { return }
+                if self.boost.onFrame(nowNs: tNs, boxes: boxes) && !self.busy { self.shoot(trigger: "sign") }
+            }
+        }
+    }
+
+    /**
+     * The signs on a saved photo (~0.1-0.3 s), as a hint for the agent: the item gets `signs` (as on Android), the
+     * rider a live count. A photo that comes while one is being looked at is skipped (the next one shows the sign).
+     */
+    private func findSigns(itemId: String, jpeg: Data) {
+        guard let d = detector, !photoSignBusy else { return }
+        photoSignBusy = true
+        signQueue.async { [weak self] in
+            let boxes = d.detect(jpeg: jpeg)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.photoSignBusy = false
+                guard let boxes else { return }
+                let json = SignBoxes.shared.signsJson(boxes: boxes, classes: d.classes)
+                let signs = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) ?? []
+                self.items?.rewrite { line in
+                    guard line.contains(itemId), var o = jsonObject(line), o["id"] as? String == itemId else { return nil }
+                    o["signs"] = signs
+                    return jsonText(o)
+                }
+                if let name = SignBoxes.shared.seenName(boxes: boxes, classes: d.classes) {
+                    self.signsSeen += 1
+                    self.lastSign = name
+                }
+            }
         }
     }
 }

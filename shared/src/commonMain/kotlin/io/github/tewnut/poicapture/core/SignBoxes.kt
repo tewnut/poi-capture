@@ -1,10 +1,16 @@
 package io.github.tewnut.poicapture.core
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlin.math.roundToInt
+
 /**
  * The traffic-sign detector's output, turned into boxes (ml/signs/README.md; the same steps as `postprocess` in
  * ml/signs/signs_lib.py). The model sees the photo resized to fit [size]×[size], placed top-left, padded with 114.
  * Each of its rows is cx, cy, w, h (pixels of that square), objectness, then one probability per class;
- * score = objectness × the best class's probability. Pure Kotlin so it is tested on the JVM.
+ * score = objectness × the best class's probability. Shared by both apps (Android SignDetector, iPhone SignDetector).
  */
 data class SignClass(val code: String, val group: String, val label: String)
 
@@ -51,6 +57,31 @@ object SignBoxes {
         val kept = ArrayList<SignBox>()
         for (b in found) if (kept.none { overlap(it, b) > iou }) kept += b
         return kept
+    }
+
+    /**
+     * A photo item's `signs` hint, as the Android app writes it: [{code, group, label, score, box}] with the score and
+     * the box (fractions of the upright photo) to 3 decimals.
+     */
+    fun signsJson(boxes: List<SignBox>, classes: List<SignClass>): String {
+        fun r3(v: Float) = JsonPrimitive((v * 1000).roundToInt() / 1000.0)
+        return buildJsonArray {
+            boxes.forEach { b ->
+                val c = classes.getOrNull(b.cls)
+                add(buildJsonObject {
+                    put("code", c?.code ?: ""); put("group", c?.group ?: ""); put("label", c?.label ?: "")
+                    put("score", r3(b.score))
+                    put("box", buildJsonArray { listOf(b.x0, b.y0, b.x1, b.y1).forEach { add(r3(it)) } })
+                })
+            }
+        }.toString()
+    }
+
+    /** The first box seen for sure (score ≥ [SEEN]) as the rider's live line: "P.102 Cấm đi ngược chiều". */
+    fun seenName(boxes: List<SignBox>, classes: List<SignClass>): String? {
+        val seen = boxes.firstOrNull { it.score >= SEEN } ?: return null
+        val c = classes.getOrNull(seen.cls)
+        return listOfNotNull(c?.code?.takeIf { it.isNotEmpty() }, c?.label?.takeIf { it.isNotEmpty() }).joinToString(" ").ifEmpty { null }
     }
 
     fun overlap(a: SignBox, b: SignBox): Float {

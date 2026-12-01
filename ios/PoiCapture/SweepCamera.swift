@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import CoreMedia
 import ImageIO
 import Shared
@@ -48,6 +49,15 @@ final class SweepCamera: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
 
     /** Main thread: one analysed frame. */
     var onFrame: ((Frame) -> Void)?
+
+    /**
+     * Traffic-signs ride: an upright colour copy of a frame (long side 640 px) every [colorEveryNs] (0 = none), for the
+     * sign scan; called on the frame queue, so the receiver hands it on at once.
+     */
+    var colorEveryNs: Int64 = 0
+    var onColorFrame: ((CGImage, Int64) -> Void)?
+    private var lastColorNs: Int64 = 0
+    private lazy var ciContext = CIContext()
 
     private let photoOutput = AVCapturePhotoOutput()
     private let videoOutput = AVCaptureVideoDataOutput()
@@ -281,6 +291,14 @@ final class SweepCamera: NSObject, ObservableObject, AVCapturePhotoCaptureDelega
         lastFrameNs = t
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let up = portrait
+        if colorEveryNs > 0, t - lastColorNs >= colorEveryNs, let deliver = onColorFrame {
+            lastColorNs = t
+            var img = CIImage(cvPixelBuffer: pb)
+            if up { img = img.oriented(.right) }                      // upright, as the photos
+            let s = 640 / max(img.extent.width, img.extent.height)
+            img = img.transformed(by: CGAffineTransform(scaleX: s, y: s))
+            if let cg = ciContext.createCGImage(img, from: img.extent) { deliver(cg, t) }
+        }
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard CVPixelBufferGetPlaneCount(pb) >= 1, let base = CVPixelBufferGetBaseAddressOfPlane(pb, 0) else { return }

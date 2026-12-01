@@ -225,3 +225,4 @@
 "Start a Place capture there: photograph the sign, the hours and the business plate." = "Bắt đầu Chụp địa điểm ở đó: chụp biển hiệu, giờ mở cửa và bảng số nhà.";
 "Task here: %@" = "Việc ở đây: %@";
 "GPS lost: photos use the last position (%d s old)" = "Mất GPS: ảnh dùng vị trí cuối cùng (cách đây %d giây)";
+"%d signs · %@" = "%d biển báo · %@";

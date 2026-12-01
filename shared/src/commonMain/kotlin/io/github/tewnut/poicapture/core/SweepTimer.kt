@@ -57,7 +57,13 @@ class SweepShotTimer(target: String, val hand: Boolean) {
     private var lastShotSlide = 0.0
     private var lastMissedMs = 0L
 
-    /** how the last frame's slide was counted: "frame", "gps", "gps-late", "distance", "wait" (frames.csv `used`) */
+    /**
+     * Traffic-signs ride: the sign boost (Android CaptureService + [SignBoost]): while a sign is in view the distance
+     * counts [SignBoost.factor] times as fast (frames.csv `used` "distance-boost"). Fed with preview boxes by the app.
+     */
+    var boost: SignBoost? = null
+
+    /** how the last frame's slide was counted: "frame", "gps", "gps-late", "distance", "distance-boost", "wait" (frames.csv `used`) */
     var used: String = ""; private set
     var steady: Boolean = false; private set
     /** the camera points at the road (mounted below −45°, by hand below −35°) */
@@ -97,7 +103,11 @@ class SweepShotTimer(target: String, val hand: Boolean) {
         val speed = speedMps.takeIf { !it.isNaN() }
         used = when {
             speed != null && speed < 0.7 -> "wait"                 // waiting (lights, traffic): passing vehicles are not new facade
-            target.byDistance -> { trigger.addSpeed(speed ?: 0.0, dt, coverageM); "distance" }
+            target.byDistance -> {
+                val f = boost?.speedUp(tNs) ?: 1.0
+                trigger.addSpeed((speed ?: 0.0) * f, dt, coverageM)
+                if (f > 1.0) "distance-boost" else "distance"
+            }
             !shift.isNaN() && dt < 0.4 -> {
                 trigger.addFrameShift(shift)
                 trigger.floor(shift, speed ?: 0.0, dt, coveragePerM)   // never as if the fronts were > 40 m away
@@ -144,6 +154,15 @@ class SweepShotTimer(target: String, val hand: Boolean) {
         pending = ""
         lastShotSlide = trigger.shot()
         return p
+    }
+
+    /**
+     * A near sign is about to leave the frame ([SignBoost.onFrame] said so): one photo now (trigger "sign"), without
+     * an `overlap`; the spacing starts again from it.
+     */
+    fun signShot() {
+        pending = ""
+        lastShotSlide = trigger.shot()
     }
 
     /** The photo came out unusable (dropped): its slide still has to be covered, so the next one comes sooner. */

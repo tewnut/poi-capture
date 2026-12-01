@@ -183,6 +183,10 @@ struct SweepCaptureView: View {
                         Text(gpsText).font(.headline).foregroundStyle(rec.gpsFresh ? (rec.gpsGood ? .green : .yellow) : .red)
                         Text(String(format: NSLocalizedString("%d photos", comment: ""), rec.photos)).font(.subheadline.bold())
                         if let r = rec.roadName { Text(r).font(.subheadline).lineLimit(1) }
+                        if rec.target == "signs" && rec.signsSeen > 0 {
+                            Text(String(format: NSLocalizedString("%d signs · %@", comment: ""), rec.signsSeen, rec.lastSign ?? ""))
+                                .font(.subheadline.bold()).lineLimit(1)
+                        }
                         Text(rec.running ? "● Recording" : "Ⅱ Paused").font(.caption.bold()).foregroundStyle(rec.running ? .red : .white)
                     }
                     .foregroundStyle(.white)
