@@ -19,6 +19,15 @@ export type Row = {
   state: 'here' | 'updated' | 'remote' | 'waiting' | 'local'
 }
 
+/**
+ * Every upload on the server that belongs to [sessionId], finished or not: its raw rides first (deleted first, so no
+ * agent picks the ride up again while the rest goes), then the agent's results. [rows] keeps only the newest of each.
+ */
+export function uploadsOf(items: CloudItem[] | null, sessionId: string): CloudItem[] {
+  const mine = (items || []).filter((i) => (i.sessionId || i.id) === sessionId)
+  return [...mine.filter((i) => i.type === 'raw-session'), ...mine.filter((i) => i.type !== 'raw-session')]
+}
+
 export function rows(items: CloudItem[] | null, datasets: Dataset[]): Row[] {
   const out = new Map<string, Row>()
   const done = (items || []).filter((i) => i.complete)

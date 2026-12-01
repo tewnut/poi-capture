@@ -29,7 +29,8 @@ import {
   LIST_STAGES, LIST_KINDS, KIND_ICON, PERIODS, SORTS, NO_FILTERS, listStage, listKind, filterFacts, stageCounts, sortFacts, dayGroups,
   dayLabel, riders, toQuery, fromQuery, extraFilters, hiddenKeys, metaWords, shortDay, HIDDEN_BY_FILTERS, type Facts, type ListFilters,
 } from './sessionList'
-import { conn, connected, canRead, canRelease, stopProcessing, connect, refresh, rows, pull, loadSaved, saveToServer, type Row } from './connection'
+import { conn, connected, canRead, canRelease, canDelete, deleteBlocker, deleteRide, stopProcessing, connect, refresh, rows, pull, loadSaved, saveToServer, type Row } from './connection'
+import { uploadsOf } from './sessions'
 import { swipeStep, neighbour, blocksSwipe, type Step } from './swipe'
 import { LAYERS, layerOf, type Dataset, type Layer, type Place } from './types'
 import { defaultLevel, isIndoor, levelsOf, onLevel, placeLevel } from './indoor'
@@ -276,6 +277,34 @@ async function del(d: Dataset) {
   if (!window.confirm(t('removeConfirm', { name: d.session.name || d.id }))) return
   await remove(d.id)
   router.push(toList())
+}
+/** How many uploads the server holds for a ride (its raw rides and the agent's results). */
+const onServerCount = (sid: string) => uploadsOf(conn.items, sid).length
+/** The ride being deleted from the server. */
+const deletingRide = ref('')
+/**
+ * Delete a ride too poor to process or review from the server: every upload of it, then this browser's copy (a key
+ * with the delete scope). Not while an agent processes it or another reviewer has it checked out: they would bring it
+ * back.
+ */
+async function delRide(sessionId: string, name: string) {
+  // the list may be a minute old: an agent's new result or claim would be missed, and the ride would come back
+  deletingRide.value = sessionId
+  try {
+    await refresh()
+    if (conn.listError) { window.alert(conn.listError); return }
+    const b = deleteBlocker(sessionId)
+    if (b) { window.alert(t(b.kind === 'processing' ? 'deleteRideProcessing' : 'deleteRideReviewing', { name: b.name, when: relTime(b.at) })); return }
+    const n = onServerCount(sessionId)
+    if (!n || !window.confirm(t('deleteRideConfirm', { name, n }))) return
+    const r = await deleteRide(sessionId)
+    if (r.error) window.alert(t('deleteRideFailed', { left: r.left, error: r.error }))
+    else if (route.params.ds === sessionId) router.push(toList())
+  } catch (e: any) {
+    window.alert(e?.message || String(e))
+  } finally {
+    deletingRide.value = ''
+  }
 }
 
 // one session
@@ -555,6 +584,9 @@ function cover(p: Place) { const d = openDataset.value; return d ? keptPhotos(p,
                 </div>
                 <button v-if="f.row.state === 'updated' && f.row.item" class="secondary small" :disabled="!!conn.pulling" :title="t('updateTitle')" @click="fetchSession(f.row.item)">{{ t('update') }}</button>
                 <button v-if="dsOf(f.row)" class="ghost del" :title="t('removeSession')" :aria-label="t('removeSession')" @click="del(dsOf(f.row)!)">🗑</button>
+                <!-- not downloaded: deleted from the list (a downloaded one from its page, next to Publish) -->
+                <button v-else-if="canDelete && (f.row.item || f.row.raw)" class="danger small" :disabled="deletingRide === f.key"
+                  :title="t('deleteRideTitle')" @click.stop="delRide(f.key, f.name)">{{ deletingRide === f.key ? t('deletingRide') : t('deleteRide') }}</button>
               </article>
             </template>
           </template>
@@ -572,6 +604,8 @@ function cover(p: Place) { const d = openDataset.value; return d ? keptPhotos(p,
           <div class="row">
             <button class="ghost back" @click="router.push(toList())">‹ {{ t('back') }}</button>
             <button v-if="openDataset.source === 'result'" class="primary small" :title="confirmed.length || removed.length ? '' : t('nothingConfirmed')" @click="publishOpen = true">{{ t('publish') }}{{ confirmed.length + removed.length ? ` (${confirmed.length + removed.length})` : '' }}</button>
+            <button v-if="canDelete && onServerCount(openDataset.id)" class="danger small" :disabled="deletingRide === openDataset.id" :title="t('deleteRideTitle')"
+              @click="delRide(openDataset.id, openDataset.session.name || openDataset.id)">{{ deletingRide === openDataset.id ? t('deletingRide') : t('deleteRide') }}</button>
           </div>
           <h1>{{ openDataset.session.name || openDataset.session.id }}</h1>
           <div class="muted small">{{ (openDataset.session.startedAt || '').slice(0, 10) }} · {{ kindLabel(openDataset) }}
