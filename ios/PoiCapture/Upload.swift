@@ -32,6 +32,13 @@ final class Uploader: ObservableObject {
         var attempts = 0
         var metadata: [String: String]?
         var location: String?
+        /** Why it failed when the rider has to act: "auth" (a new access key) or "noSpace" (free some room). */
+        var problem: String?
+    }
+
+    /** Not enough free space to build the ride's zip (ride + 5 % + 64 MiB, Android UploadRules.roomNeeded). */
+    struct NoSpace: Error, LocalizedError {
+        var errorDescription: String? { NSLocalizedString("Not enough free space on the iPhone to prepare the upload", comment: "") }
     }
 
     struct HttpError: Error, LocalizedError {
@@ -106,6 +113,7 @@ final class Uploader: ObservableObject {
         url = s.endpoint
         token = s.token
         tokenName = s.name ?? ""
+        retryAuthFailed()
         kick()
         return nil
     }
@@ -115,7 +123,7 @@ final class Uploader: ObservableObject {
     /** Queue a session's upload. [manual]: the rider tapped Upload, so any network will do. */
     func enqueue(_ id: String, manual: Bool) {
         guard configured, record(id).status != "done" else { return }
-        save(id) { $0.status = "queued"; $0.error = nil; $0.manual = manual || $0.manual; if manual { $0.attempts = 0 } }
+        save(id) { $0.status = "queued"; $0.error = nil; $0.problem = nil; $0.manual = manual || $0.manual; if manual { $0.attempts = 0 } }
         kick()
     }
 
@@ -186,6 +194,9 @@ final class Uploader: ObservableObject {
             var meta = rec.metadata
             // the zip of an earlier attempt goes on as it is; otherwise build it (the same zip as Send)
             if size < 0 || meta == nil || size != rec.size {
+                let need = store.bytes(id) + store.bytes(id) / 20 + (64 << 20)
+                let room = try? FileManager.default.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                if let free = room?.volumeAvailableCapacityForImportantUsage, free < need { throw NoSpace() }
                 let ex = try store.exportZip(session, to: zip)
                 size = (try? FileManager.default.attributesOfItem(atPath: zip.path)[.size] as? NSNumber)?.int64Value ?? 0
                 let m = SweepExport.shared.uploadMetadata(manifest: ex.manifest, fileName: ex.fileName, trackLines: ex.trackLines)
@@ -205,7 +216,7 @@ final class Uploader: ObservableObject {
             let loc = location
             let total = size
             await MainActor.run {
-                self.save(id) { $0.status = "done"; $0.error = nil; $0.sent = total; $0.uploadedMs = nowMs(); $0.location = loc; $0.direct = nil }
+                self.save(id) { $0.status = "done"; $0.error = nil; $0.problem = nil; $0.sent = total; $0.uploadedMs = nowMs(); $0.location = loc; $0.direct = nil }
                 store.markUploaded(id)
             }
             try? FileManager.default.removeItem(at: zip)
@@ -222,12 +233,15 @@ final class Uploader: ObservableObject {
         } catch {
             let http = error as? HttpError
             let msg = error.localizedDescription
-            let permanent = http?.permanent == true
+            // what the rider has to fix (a new access key, room on the phone): trying again won't do
+            let problem: String? = (http?.code == 401 || http?.code == 403) ? "auth" : (error is NoSpace ? "noSpace" : nil)
+            let permanent = http?.permanent == true || problem != nil
             await MainActor.run {
                 self.save(id) { r in
                     if http?.code == 404 || http?.code == 409 { r.direct = nil; r.tusUrl = nil }   // the server forgot it: start again
                     r.attempts += 1
                     r.error = msg
+                    r.problem = problem
                     r.status = (permanent || r.attempts >= 6) ? "failed" : "queued"
                 }
             }
@@ -406,6 +420,36 @@ final class Uploader: ObservableObject {
         return Int64(h.value(forHTTPHeaderField: "Upload-Offset") ?? "")
     }
 
+    /** The access key works again (a good connection test, a new setup QR): rides refused for it are queued again. */
+    func retryAuthFailed() {
+        for (id, r) in records where r.status == "failed" && r.problem == "auth" { enqueue(id, manual: r.manual) }
+    }
+
+    // ---------------------------------------------------------------- the state a ride summary shows
+
+    enum Line: Equatable { case noToken, notSent, waiting, wifi, sending(Int), sent, failed(String?, auth: Bool, noSpace: Bool) }
+
+    /**
+     * The upload of one ride as the summary and the list show it (Android RideUpload.of): sent when the server has it
+     * or the ride was removed from the phone after it; a queued upload with an error counts as failed (it tries again
+     * by itself, Try again sends now).
+     */
+    func line(_ id: String, exists: Bool) -> Line {
+        let r = record(id)
+        if !exists || r.status == "done" { return .sent }
+        if !configured { return .noToken }
+        let pct = r.size > 0 ? Int(min(100, max(0, r.sent * 100 / r.size))) : 0
+        switch r.status {
+        case "uploading": return .sending(pct)
+        case "failed": return .failed(r.error, auth: r.problem == "auth", noSpace: r.problem == "noSpace")
+        case "queued":
+            if r.error != nil { return .failed(r.error, auth: r.problem == "auth", noSpace: r.problem == "noSpace") }
+            if !r.manual && wifiOnly && !onWifi { return .wifi }
+            return .waiting
+        default: return .notSent
+        }
+    }
+
     // ---------------------------------------------------------------- connection test (Settings)
 
     /** GET /me with the token: who it is and whether it may send rides, in words for the settings page. */
@@ -422,6 +466,7 @@ final class Uploader: ObservableObject {
                 return NSLocalizedString("This address answers, but it is not a Quét Phố server", comment: "")
             }
             if !who.canUpload { return NSLocalizedString("This token cannot send rides: ask for one with Send rides", comment: "") }
+            await MainActor.run { self.retryAuthFailed() }
             return String(format: NSLocalizedString("Connected as %@", comment: ""), who.name)
         } catch {
             return String(format: NSLocalizedString("Could not reach the server: %@", comment: ""), error.localizedDescription)

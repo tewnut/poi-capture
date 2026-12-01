@@ -16,6 +16,11 @@ struct NewRideView: View {
     @AppStorage("ride.kind") private var kind = "sweep"
     @AppStorage("ride.target") private var target = "shops"
     @AppStorage("ride.holding") private var holding = "mount"
+    /** A ride was started once: the choices fold into one line with "Change" (Android SetupSummary). */
+    @AppStorage("ride.chosen") private var chosen = false
+    @State private var changing = false
+    /** When the wait for a usable fix began (nil: there is one); after 20 s the hint says where to stand. */
+    @State private var waitingSince: Date?
     let onStart: (CaptureSession) -> Void
     let onCancel: () -> Void
 
@@ -28,6 +33,16 @@ struct NewRideView: View {
         let fix = location.freshFix
         NavigationStack {
             Form {
+                if chosen && !changing {
+                    Section {
+                        HStack {
+                            Text(choiceLine).font(.headline)
+                            Spacer()
+                            Button("Change") { changing = true }.buttonStyle(.bordered)
+                        }
+                        if kind == "sweep" { Label(planText, systemImage: "speedometer").font(.subheadline) }
+                    }
+                } else {
                 Section(header: Text("Mode")) {
                     Picker("Mode", selection: $kind) {
                         Text("Street ride").tag("sweep")
@@ -63,13 +78,16 @@ struct NewRideView: View {
                     }
                     .font(.subheadline)
                 }
+                }
                 Section(header: Text("GPS")) {
                     if let f = fix {
                         Label(String(format: NSLocalizedString("GPS good · ±%d m", comment: ""), Int(f.horizontalAccuracy.rounded())),
                               systemImage: "location.fill").foregroundStyle(.green)
                     } else {
                         Label("Waiting for GPS…", systemImage: "location.slash").foregroundStyle(.orange)
-                        Text("Go out under open sky.").font(.footnote).foregroundStyle(.secondary)
+                        if let w = waitingSince, location.now.timeIntervalSince(w) >= 20 {
+                            Text("Move to open sky, away from tall buildings, to catch the GPS").font(.footnote.bold()).foregroundStyle(.orange)
+                        }
                     }
                 }
             }
@@ -84,6 +102,22 @@ struct NewRideView: View {
             }
         }
         .onAppear { location.start() }
+        .onReceive(location.$now) { _ in
+            if location.freshFix == nil { if waitingSince == nil { waitingSince = Date() } } else { waitingSince = nil }
+        }
+    }
+
+    /** "Street ride · Places · Fixed mount" or "Place capture". */
+    private var choiceLine: String {
+        if kind != "sweep" { return NSLocalizedString("Place capture", comment: "") }
+        let t: String
+        switch target {
+        case "addresses": t = NSLocalizedString("Addresses", comment: "")
+        case "signs": t = NSLocalizedString("Signs", comment: "")
+        default: t = NSLocalizedString("Places", comment: "")
+        }
+        let h = NSLocalizedString(holding == "hand" ? "Hand-held" : "Fixed mount", comment: "")
+        return [NSLocalizedString("Street ride", comment: ""), t, h].joined(separator: " · ")
     }
 
     private var targetHint: String {
@@ -102,20 +136,21 @@ struct NewRideView: View {
     }
 
     private func start() {
+        chosen = true
         let now = nowMs()
         if kind == "poi" {
             let s = CaptureSession(id: uid("s_"), createdMs: now, startedMs: now, endedMs: nil,
-                                   contributor: profile.displayName, email: profile.email, name: nil)
+                                   contributor: profile.contributor, email: "", name: nil)
             store.save(s)
             onStart(s)
             return
         }
         let id = uid("s_")
         let longEdge = target == "addresses" ? 4000 : 2560
-        let doc = SweepExport.shared.sessionDoc(id: id, createdMs: now, contributor: profile.displayName, holding: holding,
+        let doc = SweepExport.shared.sessionDoc(id: id, createdMs: now, contributor: profile.contributor, holding: holding,
                                                 target: target, photoLongEdge: Int32(longEdge), deviceJson: DeviceInfo.json())
         store.saveSweepDoc(id, doc)
-        let s = CaptureSession(id: id, createdMs: now, startedMs: nil, endedMs: nil, contributor: profile.displayName, email: "",
+        let s = CaptureSession(id: id, createdMs: now, startedMs: nil, endedMs: nil, contributor: profile.contributor, email: "",
                                name: nil, kind: "sweep", target: target, holding: holding, photoCount: 0)
         store.save(s)
         onStart(s)
@@ -128,11 +163,12 @@ struct SweepCaptureView: View {
     @EnvironmentObject var location: LocationService
     @EnvironmentObject var uploader: Uploader
     @StateObject private var rec: RideRecorder
-    let onClose: () -> Void
+    /** true: the ride was saved (the summary follows); false: discarded or left empty. */
+    let onClose: (Bool) -> Void
     @State private var confirmEnd = false
     @State private var confirmDiscard = false
 
-    init(session: CaptureSession, store: SessionStore, onClose: @escaping () -> Void) {
+    init(session: CaptureSession, store: SessionStore, onClose: @escaping (Bool) -> Void) {
         _rec = StateObject(wrappedValue: RideRecorder(sessionId: session.id, target: session.target ?? "shops",
                                                       hand: session.holding == "hand", store: store))
         self.onClose = onClose
@@ -207,7 +243,7 @@ struct SweepCaptureView: View {
         .onReceive(rec.$gpsFresh) { fresh in if fresh && !rec.started { rec.start() } }
         .sheet(isPresented: $confirmEnd) { endSheet }
         .alert("Discard this ride?", isPresented: $confirmDiscard) {
-            Button("Discard ride", role: .destructive) { rec.finish(discard: true); onClose() }
+            Button("Discard ride", role: .destructive) { rec.finish(discard: true); onClose(false) }
             Button("Keep recording", role: .cancel) {}
         } message: {
             Text("It is deleted from the phone and never sent. This cannot be undone.")
@@ -237,8 +273,9 @@ struct SweepCaptureView: View {
             Button {
                 confirmEnd = false
                 let id = rec.sessionId
-                if rec.finish(discard: false) { uploader.recording = false; uploader.rideEnded(id) }
-                onClose()
+                let saved = rec.finish(discard: false)
+                if saved { uploader.recording = false; uploader.rideEnded(id) }
+                onClose(saved)
             } label: { Text("End and save").bold().frame(maxWidth: .infinity).padding(.vertical, 6) }
                 .buttonStyle(.borderedProminent)
             Button { confirmEnd = false } label: { Text("Keep recording").frame(maxWidth: .infinity).padding(.vertical, 6) }

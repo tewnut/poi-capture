@@ -276,15 +276,30 @@ enum DeviceInfo {
     }
 }
 
-/** Contributor (set once, like the Android onboarding). */
+/**
+ * The contributor, as on Android (Prefs.contributorId): an optional ID the team gave this person, sent with each ride
+ * as `contributor`. No personal data is asked: the email and display name of app <= 0.22.4 are dropped.
+ */
 final class Profile: ObservableObject {
-    @Published var email: String { didSet { UserDefaults.standard.set(email, forKey: "email") } }
-    @Published var name: String { didSet { UserDefaults.standard.set(name, forKey: "name") } }
-    var emailOk: Bool { Onboarding.shared.isEmail(s: email) }
-    var displayName: String { Onboarding.shared.displayName(name: name, email: email) }
+    @Published var contributorId: String { didSet { UserDefaults.standard.set(Self.cleanId(contributorId), forKey: "contributorId") } }
+    /** The first-run pages were gone through (or skipped); the access gate still checks GPS and the camera. */
+    @Published var onboarded: Bool { didSet { UserDefaults.standard.set(onboarded, forKey: "onboarded") } }
 
     init() {
-        email = UserDefaults.standard.string(forKey: "email") ?? ""
-        name = UserDefaults.standard.string(forKey: "name") ?? ""
+        let d = UserDefaults.standard
+        contributorId = d.string(forKey: "contributorId") ?? ""
+        // app <= 0.22.4 asked an email first: whoever gave one has been through the first run
+        onboarded = d.bool(forKey: "onboarded") || !(d.string(forKey: "email") ?? "").isEmpty
+        d.set(onboarded, forKey: "onboarded")
+        d.removeObject(forKey: "email")
+        d.removeObject(forKey: "name")
+    }
+
+    /** What goes in a ride's `contributor`: the ID, cleaned ("" = none). */
+    var contributor: String { Self.cleanId(contributorId) }
+
+    /** An ID as typed, kept to one line of at most 64 characters (Android Prefs.cleanId). */
+    static func cleanId(_ v: String) -> String {
+        String(v.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(64))
     }
 }

@@ -32,7 +32,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if !profile.emailOk { OnboardingView() }
+            if !profile.onboarded { OnboardingView() }
             else if !location.allowed || !location.precise || !cameraOk { AccessGateView(cameraOk: $cameraOk) }
             else { HomeView() }
         }
@@ -44,27 +44,61 @@ struct RootView: View {
     }
 }
 
-// ---------------------------------------------------------------- onboarding (email, then the access gate)
+// ---------------------------------------------------------------- first run, then the access gate
 
+/**
+ * First run (as Android's onboarding, without the road-pack and 360 steps): what the app does, the upload server
+ * (scan the setup QR the project lead hands out, or skip and share files), an optional contributor ID, the language.
+ * No personal data is asked. Then the access gate asks for precise location and the camera.
+ */
 struct OnboardingView: View {
     @EnvironmentObject var profile: Profile
-    @State private var email = ""
-    @State private var name = ""
+    @EnvironmentObject var uploader: Uploader
+    @State private var scanning = false
+    @State private var message: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Record shops and places along the street and put them on the map.").foregroundStyle(.secondary)
+                    Label("Ride along a street: the phone photographs the shops by itself.", systemImage: "car.side")
+                    Label("Or stop at each place and photograph it.", systemImage: "camera")
+                    Label("Your rides go to the team's server, which puts the places on the map.", systemImage: "map")
                 }
-                Section(header: Text("Your email"), footer: Text("Goes with each session you send, to credit you and group your sessions. No verification, the app sends no mail.")) {
-                    TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Display name (optional)", text: $name)
+                .font(.subheadline)
+                Section(header: Text("Upload server"), footer: Text("Ask your project lead for a setup QR code. Without one, rides are shared as files.")) {
+                    Button { scanning = true } label: { Label("Scan the setup QR code", systemImage: "qrcode.viewfinder") }
+                    if uploader.configured {
+                        Text(uploader.tokenName.isEmpty ? NSLocalizedString("Set up from the QR code", comment: "")
+                             : String(format: NSLocalizedString("Set up as “%@”", comment: ""), uploader.tokenName)).foregroundStyle(.green)
+                    }
+                    if let m = message { Text(m).font(.footnote).foregroundStyle(.orange) }
                 }
-                Button("Continue") { profile.email = email.trimmingCharacters(in: .whitespaces); profile.name = name }
-                    .disabled(!Onboarding.shared.isEmail(s: email))
+                Section(header: Text("Contributor ID (optional)"), footer: Text("The ID your team gave you, sent with each ride. No email or name is asked.")) {
+                    TextField("e.g. HN-042", text: $profile.contributorId).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                }
+                Section(header: Text("Language")) {
+                    Button("Change in iPhone Settings") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
+                }
             }
             .navigationTitle("Quét Phố")
+            .safeAreaInset(edge: .bottom) {
+                Button { profile.onboarded = true } label: {
+                    Text(NSLocalizedString(uploader.configured ? "Continue" : "Continue without a server", comment: "")).font(.title3.bold()).frame(maxWidth: .infinity).padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent).tint(.green).padding()
+            }
+            .sheet(isPresented: $scanning) {
+                QRScannerView { text in
+                    scanning = false
+                    switch uploader.apply(setup: text) {
+                    case nil: message = nil
+                    case .some("noToken"): message = NSLocalizedString("This QR code has no access token. Ask for a new setup QR code.", comment: "")
+                    default: message = NSLocalizedString("This is not a setup QR code: no http:// or https:// server address.", comment: "")
+                    }
+                }
+                .ignoresSafeArea()
+            }
         }
     }
 }
@@ -117,6 +151,7 @@ struct HomeView: View {
     @EnvironmentObject var store: SessionStore
     @EnvironmentObject var uploader: Uploader
     @State private var screen: HomeScreen?
+    @State private var summary: SummaryItem?
     @State private var sharing: URL?
     @State private var sharingId: String?
     @State private var error: String?
@@ -155,16 +190,27 @@ struct HomeView: View {
                 case .setup:
                     NewRideView(onStart: { s in screen = s.isSweep ? .ride(s) : .place(s) }, onCancel: { screen = nil })
                 case .place(let s):
-                    CaptureView(session: s) { screen = nil; if store.load(s.id) != nil { uploader.rideEnded(s.id) } }
+                    CaptureView(session: s) {
+                        screen = nil
+                        if store.load(s.id) != nil { uploader.rideEnded(s.id); showSummary(s.id) }
+                    }
                 case .ride(let s):
-                    SweepCaptureView(session: s, store: store) { screen = nil }
+                    SweepCaptureView(session: s, store: store) { saved in screen = nil; if saved { showSummary(s.id) } }
                 }
+            }
+            .sheet(item: $summary) { it in
+                RideSummaryView(id: it.id) { s in summary = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { send(s) } }
             }
             .sheet(isPresented: Binding(get: { sharing != nil }, set: { if !$0 { sharing = nil } })) {
                 if let u = sharing { ShareSheet(items: [u]) { done in if done, let id = sharingId { store.markExported(id) } } }
             }
             .alert(error ?? "", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} }
         }
+    }
+
+    /** After the capture screen has gone (a sheet cannot open while a full-screen cover is closing). */
+    private func showSummary(_ id: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { summary = SummaryItem(id: id) }
     }
 
     private func send(_ s: CaptureSession) {
@@ -211,34 +257,128 @@ private struct SessionRow: View {
     }
 
     private func statusText(_ r: Uploader.Record) -> String {
-        switch r.status {
-        case "done":
+        if r.status == "done" {
             let f = DateFormatter()
             f.dateStyle = .short
             f.timeStyle = .short
             let when = Date(timeIntervalSince1970: Double(r.uploadedMs ?? nowMs()) / 1000)
             return String(format: NSLocalizedString("Uploaded %@", comment: ""), f.string(from: when))
-        case "uploading":
-            return String(format: NSLocalizedString("Uploading %d%%", comment: ""), r.size > 0 ? Int(r.sent * 100 / r.size) : 0)
-        case "queued":
-            if let e = r.error { return String(format: NSLocalizedString("Upload interrupted, will retry: %@", comment: ""), e) }
-            if !r.manual && uploader.wifiOnly && !uploader.onWifi { return NSLocalizedString("Waiting for Wi-Fi to upload", comment: "") }
-            return NSLocalizedString("Waiting to upload", comment: "")
-        case "failed":
-            return String(format: NSLocalizedString("Upload failed: %@", comment: ""), r.error ?? "")
-        default:
-            if s.isSweep && s.endedMs == nil { return NSLocalizedString("Not finished", comment: "") }
-            return s.exportedMs == nil ? NSLocalizedString("Not sent", comment: "") : NSLocalizedString("Sent", comment: "")
+        }
+        if s.isSweep && s.endedMs == nil { return NSLocalizedString("Not finished", comment: "") }
+        let line = uploader.line(s.id, exists: true)
+        switch line {
+        case .noToken, .notSent: return s.exportedMs == nil ? NSLocalizedString("Not sent", comment: "") : NSLocalizedString("Sent", comment: "")
+        default: return UploadLineText.text(line)
         }
     }
 
     private func statusColor(_ r: Uploader.Record) -> Color {
-        switch r.status {
-        case "done": return .green
-        case "failed": return .red
-        case "uploading", "queued": return .blue
+        switch uploader.line(s.id, exists: true) {
+        case .sent: return .green
+        case .failed: return .red
+        case .sending, .waiting, .wifi: return .blue
         default: return s.exportedMs == nil ? .orange : .green
         }
+    }
+}
+
+/** Identifies the ride a summary sheet is about. */
+struct SummaryItem: Identifiable { let id: String }
+
+/** Words for an upload line (list rows and the ride summary). */
+enum UploadLineText {
+    static func text(_ l: Uploader.Line) -> String {
+        switch l {
+        case .noToken: return NSLocalizedString("No upload server: share the file, or scan the setup QR in Settings", comment: "")
+        case .notSent: return NSLocalizedString("Not sent", comment: "")
+        case .waiting: return NSLocalizedString("Waiting to upload", comment: "")
+        case .wifi: return NSLocalizedString("Waiting for Wi-Fi to upload", comment: "")
+        case .sending(let p): return String(format: NSLocalizedString("Uploading %d%%", comment: ""), p)
+        case .sent: return NSLocalizedString("On the server", comment: "")
+        case .failed(let e, let auth, let noSpace):
+            if auth { return NSLocalizedString("The server refused the access key: scan a new setup QR in Settings", comment: "") }
+            if noSpace { return NSLocalizedString("Not enough free space on the iPhone to prepare the upload", comment: "") }
+            return String(format: NSLocalizedString("Upload failed: %@", comment: ""), e ?? "")
+        }
+    }
+}
+
+/**
+ * After a ride is saved (as Android's RideSummary): what was recorded, and its upload as it goes, with what to do
+ * when it cannot go (set up the server, a new access key, Wi-Fi, try again) and the file to share instead.
+ */
+struct RideSummaryView: View {
+    let id: String
+    let share: (CaptureSession) -> Void
+    @EnvironmentObject var store: SessionStore
+    @EnvironmentObject var uploader: Uploader
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        // removed from the phone once on the server: the summary keeps saying "sent"
+        let s = store.sessions.first { $0.id == id }
+        let line = uploader.line(id, exists: s != nil)
+        NavigationStack {
+            VStack(spacing: 20) {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 48)).foregroundStyle(.green)
+                Text("Ride saved").font(.title2.bold())
+                if let s {
+                    HStack(spacing: 28) {
+                        if s.isSweep {
+                            stat("\(s.photoCount ?? 0)", NSLocalizedString("photos", comment: ""))
+                            stat(String(format: "%.1f km", (s.distanceM ?? 0) / 1000), NSLocalizedString("ridden", comment: ""))
+                        } else {
+                            stat("\(s.places.count)", NSLocalizedString("places", comment: ""))
+                            stat("\(s.photos.count)", NSLocalizedString("photos", comment: ""))
+                        }
+                        stat("\(minutes(s))", NSLocalizedString("minutes", comment: ""))
+                    }
+                }
+                VStack(spacing: 8) {
+                    if case .sending(let p) = line { ProgressView(value: Double(p), total: 100) }
+                    Text(UploadLineText.text(line)).font(.subheadline.bold()).multilineTextAlignment(.center).foregroundStyle(color(line))
+                }
+                actions(line, s)
+                Spacer()
+            }
+            .padding(24)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder private func actions(_ line: Uploader.Line, _ s: CaptureSession?) -> some View {
+        switch line {
+        case .noToken:
+            NavigationLink { UploadSettingsView() } label: { Text("Set up the upload server").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+            if let s { Button("Share the file") { share(s) }.buttonStyle(.bordered) }
+        case .failed(_, true, _):
+            NavigationLink { UploadSettingsView() } label: { Text("Open upload settings").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+        case .failed, .notSent:
+            Button { uploader.enqueue(id, manual: true) } label: { Text("Try again").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+        case .wifi:
+            Button { uploader.enqueue(id, manual: true) } label: { Text("Send now on mobile data").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+        default:
+            EmptyView()
+        }
+    }
+
+    private func color(_ l: Uploader.Line) -> Color {
+        switch l {
+        case .sent: return .green
+        case .failed: return .red
+        case .noToken, .notSent: return .orange
+        default: return .blue
+        }
+    }
+
+    private func minutes(_ s: CaptureSession) -> Int {
+        guard let a = s.startedMs else { return 0 }
+        return Int(max(0, (s.endedMs ?? nowMs()) - a) / 60_000)
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack { Text(value).font(.title.bold()); Text(label).font(.caption).foregroundStyle(.secondary) }
     }
 }
 
@@ -258,9 +398,8 @@ struct SettingsView: View {
     @EnvironmentObject var uploader: Uploader
     var body: some View {
         Form {
-            Section(header: Text("You")) {
-                TextField("Email", text: $profile.email).keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("Display name (optional)", text: $profile.name)
+            Section(header: Text("Contributor ID (optional)"), footer: Text("The ID your team gave you, sent with each ride. No email or name is asked.")) {
+                TextField("e.g. HN-042", text: $profile.contributorId).textInputAutocapitalization(.characters).autocorrectionDisabled()
             }
             Section(header: Text("Upload server")) {
                 NavigationLink {
