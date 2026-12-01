@@ -14,10 +14,6 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     ENABLE_USER_SCRIPT_SANDBOXING: NO          # the Gradle step writes ../shared/build
-packages:
-  onnxruntime:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager
-    exactVersion: 1.20.0
 targets:
   PoiCapture:
     type: application
@@ -25,13 +21,9 @@ targets:
     scheme: {}
     sources:
       - path: PoiCapture
-      # the traffic-sign detector (the Android app's assets/signs: signs_nano_640.onnx + classes.tsv), as a folder "signs"
-      - path: ../app/src/main/assets/signs
-        type: folder
+      # the traffic-sign detector's class list (the Android app's); the model is PoiCapture/SignsNano.mlpackage (Core ML)
+      - path: ../app/src/main/assets/signs/classes.tsv
         buildPhase: resources
-    dependencies:
-      - package: onnxruntime
-        product: onnxruntime
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: vn.vmaps.quetpho
