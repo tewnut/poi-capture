@@ -7,14 +7,16 @@ import { computed, reactive } from 'vue'
 import {
   loadCloud, saveCloud, me, fetchIndex, downloadItem, endpoint, CloudError,
   listReviews, listProcessing, releaseProcessing, type ProcessingInfo, checkout, releaseCheckout, getReview, putReviewPackage, CheckedOut,
+  deleteUpload,
   type CloudConfig, type CloudItem, type Me, type ReviewInfo, restoreReview } from './cloud'
 import { build, parse, collect, reviewFiles, progress, REVIEW_SCHEMA } from './reviewpkg'
 import type { Dataset } from './types'
 import { importFiles } from './importer'
-import { state, add, setReviewer, applyReview, photoBlob, putPhoto, saveReviews, setSynced, setBase, replaceSet, addExports } from './store'
+import { state, add, remove, setReviewer, applyReview, photoBlob, putPhoto, saveReviews, setSynced, setBase, replaceSet, addExports } from './store'
 import { merge3, type Conflict } from './merge'
 import { t } from './i18n'
 export { rows, type Row } from './sessions'
+import { uploadsOf } from './sessions'
 
 export type Status = 'none' | 'checking' | 'ok' | 'error'
 
@@ -52,6 +54,8 @@ export const connected = computed(() => conn.status === 'ok' && !!conn.me)
 /** The key may list and download (View & download, or Process rides). */
 /** May end somebody else's checkout or processing claim (the release scope, or the admin). */
 export const canRelease = computed(() => !!conn.me && (conn.me.admin || conn.me.scopes.includes('release')))
+/** May delete rides from the server (a too-poor ride): the admin, or a key with the delete scope (a lead reviewer). */
+export const canDelete = computed(() => !!conn.me && (conn.me.admin || conn.me.scopes.includes('delete')))
 export const canRead = computed(() => !!conn.me && (conn.me.admin || conn.me.scopes.includes('read') || conn.me.scopes.includes('process')))
 
 /** Ask the server who the key is, then list its sessions. Without a key: 'none'. */
@@ -292,4 +296,42 @@ export async function pull(item: CloudItem, f: typeof fetch = fetch): Promise<st
   } finally {
     conn.pulling = ''
   }
+}
+
+// ---- delete a ride from the server (too poor to process or review)
+
+/**
+ * Why [sessionId] cannot be deleted now: an agent is processing it (its result would bring the ride back), or another
+ * reviewer has it checked out (their saves go on). null: nothing in the way.
+ */
+export function deleteBlocker(sessionId: string): { kind: 'processing' | 'reviewing'; name: string; at: string } | null {
+  const p = conn.processing[sessionId]
+  if (p && p.by.id !== conn.me?.id) return { kind: 'processing', name: p.by.name, at: p.at }
+  const lock = conn.reviews[sessionId]?.lock
+  if (lock && lock.by.id !== conn.me?.id) return { kind: 'reviewing', name: lock.by.name, at: lock.at }
+  return null
+}
+
+/**
+ * Deletes every upload of [sessionId] from the server (uploadsOf: raw rides first), then this browser's copy. Stops at
+ * the first refusal and leaves this browser's copy: [left] is what is still on the server. Already gone (404) counts as
+ * deleted. The list is refreshed either way.
+ */
+export async function deleteRide(sessionId: string, f: typeof fetch = fetch): Promise<{ deleted: number; left: number; error: string }> {
+  const ups = uploadsOf(conn.items, sessionId)
+  let deleted = 0, error = ''
+  // one's own checkout ends first (nothing left to save it to); someone else's is a blocker (deleteBlocker)
+  const lock = conn.reviews[sessionId]?.lock
+  if (lock && conn.me && lock.by.id === conn.me.id) await releaseCheckout(conn.cfg, sessionId, f).catch(() => {})
+  for (const u of ups) {
+    try {
+      await deleteUpload(conn.cfg, u.id, f)
+    } catch (e: any) {
+      if (!(e instanceof CloudError && e.status === 404)) { error = e?.message || String(e); break }
+    }
+    deleted++
+  }
+  if (!error && state.datasets.some((d) => d.id === sessionId)) await remove(sessionId)
+  await refresh(f)
+  return { deleted, left: ups.length - deleted, error }
 }

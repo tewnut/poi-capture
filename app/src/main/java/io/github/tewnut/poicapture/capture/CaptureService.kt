@@ -63,6 +63,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import io.github.tewnut.poicapture.AppLanguage
 import io.github.tewnut.poicapture.MainActivity
+import io.github.tewnut.poicapture.Prefs
 import io.github.tewnut.poicapture.R
 import io.github.tewnut.poicapture.core.CaptureWarning
 import io.github.tewnut.poicapture.ui.UiText
@@ -103,12 +104,17 @@ import io.github.tewnut.poicapture.core.facadeFields
 import io.github.tewnut.poicapture.core.PlacePosition
 import io.github.tewnut.poicapture.core.SessionKind
 import io.github.tewnut.poicapture.core.Camera360
+import io.github.tewnut.poicapture.core.ShotFix
+import io.github.tewnut.poicapture.core.ThetaRide
+import io.github.tewnut.poicapture.core.ThetaShooter
+import io.github.tewnut.poicapture.core.ThetaShot
 import io.github.tewnut.poicapture.core.Remeasure
 import io.github.tewnut.poicapture.core.CompassYaw
 import io.github.tewnut.poicapture.core.Side
 import io.github.tewnut.poicapture.core.Fix
 import io.github.tewnut.poicapture.core.BlurCheck
 import io.github.tewnut.poicapture.core.HouseNumbers
+import io.github.tewnut.poicapture.core.RideRestore
 import io.github.tewnut.poicapture.core.toJson
 import io.github.tewnut.poicapture.core.TrackStats
 import io.github.tewnut.poicapture.core.FixProcessor
@@ -260,6 +266,12 @@ class CaptureService : LifecycleService() {
     private val indoor get() = session.kind == SessionKind.INDOOR
     /** Camera 360 ride (docs/camera360.md §2): GPS and IMU only, the phone's camera is never opened */
     private val cam360 get() = session.kind == SessionKind.CAMERA360
+    /** Camera 360 with a Ricoh Theta the phone controls (docs/camera360.md §4): a photo every N m, over the camera's Wi-Fi */
+    private var theta: ThetaShooter? = null
+    private val thetaExec = Executors.newSingleThreadExecutor()
+    private val mainHandler = android.os.Handler(Looper.getMainLooper())
+    private val _thetaStats = MutableStateFlow(ThetaShooter.Stats())
+    val thetaStats: StateFlow<ThetaShooter.Stats> = _thetaStats
     private var cameraStarted = false
     private var indoorTracker: IndoorTracker? = null
     private val _indoor = MutableStateFlow(IndoorUi())
@@ -380,6 +392,12 @@ class CaptureService : LifecycleService() {
             _state.update { it.copy(mount = "hand") }   // no mount angle: each photo is measured ([HandBearing])
         }
         _state.update { it.copy(roadData = if (s.road.auto && s.road.ways.isEmpty() && s.kind != SessionKind.INDOOR) "loading" else "ok") }
+        // a ride reopened after Android killed the app: its counts go on from what is on disk, not from zero (else
+        // "nothing recorded" would drop it and session.counts would hold only what came after the restart)
+        if (s.startedAt != null) runCatching {
+            val c = RideRestore.counts(store.items(s.id), store.trackCount(s.id), s.counts)
+            _state.update { it.copy(photos = c.photos, videos = c.videos, trackPoints = c.trackPoints, platesSeen = c.plates, signsSeen = c.signs) }
+        }
         pm = getSystemService(POWER_SERVICE) as PowerManager
         wake = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "poicapture:capture")?.apply { acquire(12 * 3600_000L) }
         startSensors()
@@ -387,6 +405,7 @@ class CaptureService : LifecycleService() {
             watchOrientation()
             startCamera()
         }
+        if (cam360 && ThetaRide.isTheta(s.camera360)) startTheta()
         return START_NOT_STICKY
     }
 
@@ -396,6 +415,7 @@ class CaptureService : LifecycleService() {
         // on that executor, and a shut-down executor rejects it (crash after "End and save" mid-shot)
         if (cameraStarted) runCatching { ProcessCameraProvider.getInstance(this).get().unbindAll() }
         io.shutdown()
+        thetaExec.shutdown()
         signScan.shutdown()
         runCatching { ocr.execute { runCatching { signDetector?.close() } } }   // after the last detection still queued
         ocr.shutdown()
@@ -607,6 +627,12 @@ class CaptureService : LifecycleService() {
         }
         val line = f.toTrackJson(fp.travelBearing).toString()
         io.execute { runCatching { store.trackFile(session.id).appendText(line + "\n") } }
+        // Camera 360: the first fresh fix starts the ride here, not on the screen (it may be locked in a pocket by
+        // then); a ride reopened after a restart goes on the same way (no pause on this ride)
+        if (cam360 && !_state.value.running && activeSession.value != null) start()
+        // Theta ride: a 360 photo every N m ridden, gpsInfo set to this fix first
+        if (_state.value.running) theta?.onFix(ShotFix(f.t, f.lat, f.lon, f.accuracyM, f.altitudeM, f.speedMps,
+            fp.travelBearing ?: f.bearingDeg))
 
         val hot = pm?.let { (it.getThermalHeadroom(10).takeIf { h -> !h.isNaN() } ?: 0f) >= 1f || it.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE } ?: false
         val g = gnss
@@ -652,9 +678,12 @@ class CaptureService : LifecycleService() {
         _state.update { it.copy(maxSpeedKmh = plan.maxSpeedKmh, photoEveryM = plan.photoEveryM) }
     }
 
-    /** Street sweep held upright: half of each photo is road and sky, and the camera cannot keep up as well. */
+    /**
+     * Street sweep held upright: half of each photo is road and sky, and the camera cannot keep up as well. Not on a
+     * signs ride: the camera looks ahead along the road, where upright is fine.
+     */
     private fun portraitWarning(): List<UiText> =
-        if (session.kind == SessionKind.SWEEP && portrait) listOf(UiText(R.string.service_turn_landscape)) else emptyList()
+        if (session.kind == SessionKind.SWEEP && portrait && !signs) listOf(UiText(R.string.service_turn_landscape)) else emptyList()
 
     private fun mountWarning(): List<UiText> = if (signs) when (_state.value.mount) {
         // a signs ride needs the camera looking ahead: sideways or backwards is the mistake here
@@ -1618,6 +1647,51 @@ class CaptureService : LifecycleService() {
 
     fun pause() {
         _state.update { it.copy(running = false) }
+        theta?.reset()
+    }
+
+    /**
+     * Theta ride (docs/camera360.md §4): the shooter takes a photo every `camera360.everyM` metres through [ThetaLink]
+     * (no camera connected = the trigger is skipped and counted; the GPS ride goes on). The link asks for the camera's
+     * Wi-Fi again by itself after a drop.
+     */
+    private fun startTheta() {
+        val c = session.camera360 ?: return
+        ThetaLink.info?.let { ThetaRide.withCamera(c, it); store.save(session) }
+        ThetaLink.forRide = true
+        ThetaLink.keepTrying(true)
+        val s = ThetaShooter({ ThetaLink.client() }, ThetaRide.everyM(c), thetaExec,
+            onShot = { shot -> mainHandler.post { onThetaShot(shot) } },
+            onStats = { st -> _thetaStats.value = st; mainHandler.post { saveThetaSkipped(st) } })
+        val (ok, failed) = ThetaRide.counts(c)
+        val (busy, offline) = ThetaRide.skipped(c)
+        s.restore(ok, failed, busy, offline)
+        theta = s
+        // reopened after the app was killed (or the setup's connect failed): the link went with the process, ask for
+        // this camera's Wi-Fi again, and keep asking during the ride
+        val link = ThetaLink.state.value.status
+        if (link != ThetaLink.Status.CONNECTED && link != ThetaLink.Status.CONNECTING) {
+            val serial = Prefs.thetaSerial(this)
+            if (serial.isNotBlank()) ThetaLink.connect(this, serial, Prefs.thetaPassword(this), keepTrying = true)
+        }
+    }
+
+    /** Skipped triggers are kept in `session.camera360` (only when they changed), for the counts after a restart. */
+    private fun saveThetaSkipped(st: ThetaShooter.Stats) {
+        if (activeSession.value == null || theta == null) return
+        val c = session.camera360 ?: return
+        if (ThetaRide.skipped(c) == (st.skippedBusy to st.skippedOffline)) return
+        ThetaRide.withSkipped(c, st.skippedBusy, st.skippedOffline)
+        store.save(session)
+    }
+
+    /** A Theta shot finished (main thread): kept in `session.camera360.shots`, with the camera's info once known. */
+    private fun onThetaShot(shot: ThetaShot) {
+        if (activeSession.value == null) return
+        val c = session.camera360 ?: return
+        if (!c.has("camera")) ThetaLink.info?.let { ThetaRide.withCamera(c, it) }
+        ThetaRide.withShot(c, shot)
+        store.save(session)
     }
 
     /**
@@ -1635,6 +1709,25 @@ class CaptureService : LifecycleService() {
     }
 
     /**
+     * Leaving a ride with nothing recorded (Back / End before it started): ended, and deleted only when
+     * [RideRestore.deletable] (never started, no photo or video on disk); else kept like any ride. -> true when deleted.
+     */
+    fun finishDroppingIfEmpty(): Boolean {
+        if (activeSession.value == null) return false
+        val id = session.id
+        val media = runCatching {
+            store.items(id).size + listOf("photos", "videos").sumOf { java.io.File(store.dir(id), it).listFiles()?.size ?: 0 }
+        }.getOrDefault(1)   // unreadable: keep it
+        val drop = RideRestore.deletable(session.startedAt, media)
+        finishSession(discard = drop)
+        if (drop) {
+            store.delete(id)
+            Uploads.forget(this, id)
+        }
+        return drop
+    }
+
+    /**
      * End the session: stop everything, write the summary, leave the foreground. [discard]: the contributor throws the
      * ride away (the caller deletes it): nothing is sent to the server and no coverage is computed.
      */
@@ -1649,6 +1742,10 @@ class CaptureService : LifecycleService() {
         gnss?.let { session.gnss = it.summary(); it.stop() }
         imu?.stop()
         stopIndoor()
+        if (theta != null) {
+            theta = null
+            ThetaLink.release()   // the phone leaves the camera's Wi-Fi; the camera's files stay on it (imported on the PC)
+        }
         framesLog?.let { runCatching { it.close() } }
         framesLog = null
         val ui = _state.value

@@ -71,6 +71,7 @@
     <!-- ==== Onboarding, new session ==== -->
     <!-- Onboarding (first run) -->
     <string name="onboarding_back">← Quay lại</string>
+    <string name="onboarding_close">✕ Đóng</string>
     <string name="onboarding_continue">Tiếp tục</string>
     <string name="onboarding_welcome_lead">Đưa cửa hàng, số nhà và biển báo lên bản đồ.</string>
     <string name="onboarding_welcome_button">Bắt đầu thiết lập</string>
@@ -91,7 +92,7 @@
     <string name="onboarding_email_invalid">Email chưa đúng dạng, ví dụ ten@gmail.com</string>
     <string name="onboarding_name_label">Tên hiển thị (không bắt buộc)</string>
     <string name="onboarding_name_placeholder">Nguyễn Văn A</string>
-    <string name="onboarding_name_help">Hiện trên các phiên ghi. Để trống thì dùng phần trước @ của email.</string>
+    <string name="onboarding_name_help">Hiện trên các chuyến đi. Để trống thì dùng phần trước @ của email.</string>
 
     <string name="onboarding_perm_camera">Camera</string>
     <string name="onboarding_perm_camera_why">Chụp mặt tiền và biển báo.</string>
@@ -181,8 +182,8 @@
     <string name="capture_shoot">Chụp</string>
     <string name="capture_next_place">Địa điểm tiếp theo</string>
     <string name="capture_pin_status">Ghim, tình trạng…</string>
-    <string name="capture_pause">Dừng</string>
-    <string name="capture_resume">Tiếp</string>
+    <string name="capture_pause">Tạm dừng</string>
+    <string name="capture_resume">Ghi tiếp</string>
     <string name="capture_recording">● Đang ghi</string>
     <string name="capture_paused">Ⅱ Tạm dừng</string>
     <string name="capture_side_right">GHI BÊN PHẢI →</string>
@@ -250,7 +251,7 @@
     <string name="service_gps_permission">GPS: chưa cấp quyền vị trí chính xác</string>
     <string name="service_hot">Máy đang nóng: che nắng hoặc nghỉ một lúc</string>
     <string name="service_missed_shot">Máy chụp không kịp: chạy chậm lại để không bỏ sót mặt tiền</string>
-    <string name="service_turn_landscape">Xoay ngang điện thoại: để dọc thì nửa ảnh là mặt đường và bầu trời</string>
+    <string name="service_turn_landscape">↻ Xoay ngang điện thoại</string>
     <string name="service_mount_front">Camera đang nhìn về phía TRƯỚC: xoay camera sang dãy nhà cần ghi</string>
     <string name="service_mount_back">Camera đang nhìn về phía SAU: xoay camera sang dãy nhà cần ghi</string>
     <string name="service_camera_failed">Không mở được camera: %1$s</string>
@@ -270,23 +271,23 @@
     <string name="sessions_send_chooser">Gửi %1$s</string>
     <string name="sessions_packed">Đã đóng gói %1$s. Chọn Zalo, Drive, email… để gửi.</string>
     <string name="sessions_pack_failed">Không đóng gói được: %1$s</string>
-    <string name="sessions_none_unsent">Không có phiên nào chờ gửi.</string>
+    <string name="sessions_none_unsent">Không có chuyến đi nào chờ gửi.</string>
     <plurals name="sessions_unsent">
-        <item quantity="other">%1$d phiên chưa gửi · %2$s · %3$s</item>
+        <item quantity="other">%1$d chuyến đi chưa gửi · %2$s · %3$s</item>
     </plurals>
     <string name="sessions_local_only">Dữ liệu chỉ nằm trong máy tới khi bạn gửi. Còn trống %1$s.</string>
-    <string name="sessions_loading">Đang đọc các phiên đã ghi…</string>
+    <string name="sessions_loading">Đang đọc các chuyến đi đã ghi…</string>
     <string name="sessions_empty">Chưa có chuyến đi nào</string>
-    <string name="sessions_delete_title">Xoá phiên này?</string>
-    <string name="sessions_delete_sent">Phiên đã được gửi. Ảnh và video trong máy sẽ bị xoá.</string>
-    <string name="sessions_delete_unsent">Phiên CHƯA được gửi hay lưu. Ảnh và video sẽ mất hẳn.</string>
+    <string name="sessions_delete_title">Xoá chuyến đi này?</string>
+    <string name="sessions_delete_sent">Chuyến đi đã được gửi. Ảnh và video trong máy sẽ bị xoá.</string>
+    <string name="sessions_delete_unsent">Chuyến đi CHƯA được gửi hay lưu. Ảnh và video sẽ mất hẳn.</string>
     <string name="sessions_deleting">Đang xoá…</string>
-    <string name="sessions_deleted">Đã xoá phiên.</string>
+    <string name="sessions_deleted">Đã xoá chuyến đi.</string>
     <string name="sessions_delete">Xoá</string>
     <string name="sessions_keep">Không</string>
     <string name="sessions_more">Thêm</string>
     <string name="sessions_save_zip">Lưu file zip vào máy</string>
-    <string name="sessions_delete_session">Xoá phiên</string>
+    <string name="sessions_delete_session">Xoá chuyến đi</string>
     <string name="sessions_badge_recording">Đang ghi</string>
     <string name="sessions_badge_empty">Trống</string>
     <string name="sessions_badge_sent">Đã gửi</string>
@@ -331,7 +332,7 @@
 
     <!-- Photo map (ui/SessionMap.kt) -->
     <string name="sessionmap_no_photos_live">Chưa có ảnh. Ảnh sẽ hiện trên bản đồ ngay khi chụp.</string>
-    <string name="sessionmap_no_photos">Phiên này không có ảnh.</string>
+    <string name="sessionmap_no_photos">Chuyến đi này không có ảnh.</string>
     <string name="sessionmap_photo_desc">Ảnh %1$d</string>
     <string name="sessionmap_photo_thumb_desc">Ảnh %1$d, chạm để xem lớn</string>
     <string name="sessionmap_no_road">Chưa nhận ra đường</string>
@@ -381,41 +382,15 @@
     <string name="packs_waiting_wifi">Đang chờ Wi-Fi…</string>
     <string name="packs_download_failed">Tải lỗi: %1$s</string>
 
-    <!-- Photo kinds of Place capture (PhotoRolesCard) -->
-    <string name="roles_intro">Các nút chọn loại ảnh khi chụp một địa điểm, theo thứ tự chụp. ★ = ảnh bìa. Sau ảnh của loại có dấu ↻, app tự chuyển sang loại tiếp theo chưa có ảnh.</string>
-    <string name="roles_move_up">Lên trên</string>
-    <string name="roles_move_down">Xuống dưới</string>
-    <string name="roles_make_cover">Đặt làm ảnh bìa ★</string>
-    <string name="roles_advance_off">Không tự chuyển sau ảnh này</string>
-    <string name="roles_advance_on">Tự chuyển sau 1 ảnh ↻</string>
-    <string name="roles_remove">Bỏ loại này</string>
-    <string name="roles_add">+ Thêm loại ảnh</string>
-    <string name="roles_reset">Khôi phục mặc định</string>
-    <string name="roles_add_title">Thêm loại ảnh</string>
-    <string name="roles_add_name">Tên nút, ví dụ: Bãi đỗ xe</string>
-    <string name="roles_add_hint">Gợi ý khi chụp (không bắt buộc)</string>
-    <string name="roles_add_code">Ảnh loại này được xuất với mã “%1$s”.</string>
-    <string name="roles_add_confirm">Thêm</string>
-    <string name="roles_cancel">Huỷ</string>
 
     <!-- Settings -->
     <string name="settings_title">Cài đặt</string>
     <string name="settings_contributor">Mã cộng tác viên</string>
     <string name="settings_email">Email</string>
-    <string name="settings_email_ok">Không bắt buộc. Mã do nhóm cấp, đi kèm mỗi phiên bạn gửi.</string>
+    <string name="settings_email_ok">Không bắt buộc. Mã do nhóm cấp, đi kèm mỗi chuyến đi bạn gửi.</string>
     <string name="settings_email_bad">Email chưa đúng dạng, ví dụ ten@gmail.com</string>
     <string name="settings_display_name">Tên hiển thị (không bắt buộc)</string>
     <string name="settings_road_data">Dữ liệu đường offline</string>
-    <string name="settings_advanced_hide">▾ Ẩn cài đặt nâng cao</string>
-    <string name="settings_advanced_show">▸ Cài đặt nâng cao (góc giá đỡ, loại ảnh)</string>
-    <string name="settings_mount_title">Góc chếch giá đỡ (chỉnh tay)</string>
-    <string name="settings_mount_hint">Chỉ dùng khi gắn máy trên xe. App tự đo hướng camera khi bạn tăng tốc / phanh vài lần; chỉ chỉnh ở đây nếu app báo chưa đo được: camera chếch về phía trước hay phía sau bao nhiêu độ.</string>
-    <string name="settings_mount_forward">chếch về phía trước</string>
-    <string name="settings_mount_backward">chếch về phía sau</string>
-    <string name="settings_mount_square">vuông góc với đường</string>
-    <string name="settings_roles_title">Chọn loại ảnh khi chụp địa điểm</string>
-    <string name="settings_roles_ask">Hỏi loại của từng ảnh (mặt tiền, biển hiệu…)</string>
-    <string name="settings_roles_hint">Không cần: hệ thống tự nhận ra ảnh nào là mặt tiền, biển hiệu, bên trong. Chỉ bật khi nhóm yêu cầu.</string>
     <string name="settings_replay_onboarding">Xem lại phần giới thiệu</string>
 
     <!-- access gate: GPS is a must -->
@@ -437,11 +412,11 @@
     <string name="onboarding_language_phone_text">Ngôn ngữ của điện thoại: hiện là %1$s</string>
     <!-- capture: GPS lost -->
     <string name="capture_gps_lost_title">Đang chờ GPS</string>
-    <string name="capture_gps_lost_text">Phiên bắt đầu khi máy bắt được vệ tinh. Sau đó, nếu mất GPS (trong nhà, dưới mái hiên) chỉ hiện cảnh báo: ảnh dùng vị trí cuối cùng.</string>
+    <string name="capture_gps_lost_text">Chuyến đi bắt đầu khi máy bắt được vệ tinh. Sau đó, nếu mất GPS (trong nhà, dưới mái hiên) chỉ hiện cảnh báo: ảnh dùng vị trí cuối cùng.</string>
     <string name="capture_gps_lost_sky">Ra chỗ thoáng, xa nhà cao tầng, cây và mái che.</string>
     <string name="capture_gps_lost_location">Giữ Vị trí của điện thoại bật, với vị trí chính xác cho app này.</string>
     <string name="capture_gps_lost_settings">Cài đặt vị trí</string>
-    <string name="capture_gps_lost_resume">Phiên tự bắt đầu ngay khi bắt được GPS.</string>
+    <string name="capture_gps_lost_resume">Chuyến đi tự bắt đầu ngay khi bắt được GPS.</string>
     <!-- navigation: home = sessions -->
     <string name="nav_back">Quay lại</string>
     <string name="sessions_empty_text">Các chuyến đi bạn ghi sẽ hiện ở đây.</string>
@@ -476,10 +451,14 @@
     <string name="setup_plan_auto_short">≤ %1$s m/ảnh · ≤ %2$d km/h</string>
     <string name="setup_plan_short">≤ %1$d km/h</string>
     <string name="setup_need_gps">Đang chờ GPS…</string>
+    <string name="setup_360_choose">Chọn camera 360 trước</string>
+    <string name="setup_360_pair">Ghép Ricoh Theta trước</string>
+    <string name="setup_360_connect">Kết nối Ricoh Theta</string>
+    <string name="setup_360_connecting">Đang kết nối Ricoh Theta…</string>
     <string name="setup_need_email">Nhập email để bắt đầu</string>
     <string name="setup_info_title">Cách dùng</string>
     <string name="setup_info_gps_title">GPS</string>
-    <string name="setup_info_gps">Nút Bắt đầu mở khi máy bắt được vệ tinh trong 5 giây gần nhất: hãy bắt đầu ngoài trời thoáng. Sau đó phiên vẫn tiếp tục nếu mất GPS (trong nhà, dưới mái hiên): ảnh dùng vị trí cuối cùng và được đánh dấu cho bước xử lý. Vị trí từ Wi-Fi không bao giờ dùng cho ảnh.</string>
+    <string name="setup_info_gps">Nút Bắt đầu mở khi máy bắt được vệ tinh trong 5 giây gần nhất: hãy bắt đầu ngoài trời thoáng. Sau đó chuyến đi vẫn tiếp tục nếu mất GPS (trong nhà, dưới mái hiên): ảnh dùng vị trí cuối cùng và được đánh dấu cho bước xử lý. Vị trí từ Wi-Fi không bao giờ dùng cho ảnh.</string>
     <string name="sessionmap_warn_far">Xa hơn %1$d m so với chỗ chụp</string>
     <string name="sessionmap_warn_road">Đang nằm trên đường, không phải trên nhà</string>
     <string name="sessionmap_warn_across">Ở bên kia đường so với hướng camera</string>
@@ -512,15 +491,13 @@
     <string name="sessionmap_save">Lưu</string>
     <string name="onboarding_id_help">Có thể đổi trong Cài đặt.</string>
     <string name="onboarding_id_card_title">Không cần email hay tên</string>
-    <string name="onboarding_id_card_text">Chỉ mã này được gửi kèm các phiên. Chưa có mã? Để trống.</string>
+    <string name="onboarding_id_card_text">Chỉ mã này được gửi kèm các chuyến đi. Chưa có mã? Để trống.</string>
     <string name="onboarding_id_skip">Bỏ qua</string>
     <string name="onboarding_summary_no_id">Chưa có mã cộng tác viên</string>
     <string name="onboarding_summary_no_id_sub">Không bắt buộc: thêm trong Cài đặt khi nhóm cấp mã.</string>
     <string name="onboarding_hand_text">Người ngồi sau cầm ngang, hướng vào dãy nhà.</string>
     <string name="setup_hand_info">Người ngồi sau cầm ngang điện thoại, hướng vào dãy cửa hàng, bên nào của phố cũng được. Mỗi ảnh có hướng riêng từ con quay và la bàn nên xoay máy không sao; ảnh tự động sẽ chờ khi máy lia nhanh hoặc chĩa xuống đường.</string>
     <string name="setup_info_both">Chung</string>
-    <string name="settings_advanced">Nâng cao</string>
-    <string name="settings_advanced_sub">Góc giá đỡ, loại ảnh</string>
     <string name="settings_replay_sub">Ngôn ngữ, quyền, dữ liệu đường và hai cách quét đường</string>
     <string name="capture_gps_lost_banner">Mất GPS: ảnh dùng vị trí cuối cùng. Ra chỗ thoáng để cập nhật lại.</string>
     <string name="capture_gps_wait_title">Đang chờ GPS</string>
@@ -541,14 +518,14 @@
     <!-- việc từ người duyệt -->
     <string name="settings_tasks">Việc từ người duyệt</string>
     <string name="tasks_title">Việc cần làm</string>
-    <string name="tasks_intro">Những địa điểm người duyệt muốn kiểm tra tại chỗ. Xuất từ Quét Phố Reviewer (Việc cần làm → Xuất), gửi file sang điện thoại (Zalo, Drive…) rồi nhập ở đây. Việc hiện trên bản đồ Phiên mới.</string>
+    <string name="tasks_intro">Những địa điểm người duyệt muốn kiểm tra tại chỗ. Xuất từ Quét Phố Reviewer (Việc cần làm → Xuất), gửi file sang điện thoại (Zalo, Drive…) rồi nhập ở đây. Việc hiện trên bản đồ Chuyến đi mới.</string>
     <string name="tasks_none">Chưa có việc nào trên điện thoại này.</string>
     <string name="tasks_counts">%1$d việc cần làm · %2$d đã xong hoặc bỏ qua</string>
     <string name="tasks_import">Nhập file việc</string>
     <string name="tasks_import_short">Nhập</string>
     <string name="tasks_clear">Xoá tất cả</string>
     <string name="tasks_clear_title">Xoá tất cả việc?</string>
-    <string name="tasks_clear_text">Danh sách việc sẽ bị xoá khỏi điện thoại. Phiên và ảnh của bạn vẫn giữ nguyên.</string>
+    <string name="tasks_clear_text">Danh sách việc sẽ bị xoá khỏi điện thoại. Chuyến đi và ảnh của bạn vẫn giữ nguyên.</string>
     <string name="tasks_bad_file">Đây không phải file việc. Trong Quét Phố Reviewer, mở mục Việc cần làm và bấm Xuất.</string>
     <string name="tasks_sheet_hint">Chụp địa điểm xong trong vòng %1$d m quanh một việc thì việc đó tự hoàn thành.</string>
     <string name="tasks_type_visit">Đến chụp</string>
@@ -571,7 +548,7 @@
     </plurals>
     <!-- Máy chủ tải lên (tus): Cài đặt, hướng dẫn đầu, thẻ phiên -->
     <string name="upload_title">Máy chủ tải lên</string>
-    <string name="upload_sub">Gửi phiên lên máy chủ của nhóm (tus)</string>
+    <string name="upload_sub">Gửi chuyến đi lên máy chủ của nhóm (tus)</string>
     <string name="upload_scan">Quét mã QR thiết lập</string>
     <string name="upload_scan_done">Đã thiết lập với tên “%1$s”</string>
     <string name="upload_scan_done_unnamed">Đã thiết lập từ mã QR</string>
@@ -601,7 +578,7 @@
     <string name="upload_test_token">Máy chủ từ chối mã truy cập (HTTP %d)</string>
     <string name="upload_test_http">Máy chủ trả lời HTTP %d</string>
     <string name="upload_test_failed">Không kết nối được máy chủ: %s</string>
-    <string name="upload_auto">Tự tải lên mỗi phiên khi kết thúc</string>
+    <string name="upload_auto">Tự tải lên mỗi chuyến đi khi kết thúc</string>
     <string name="upload_wifi">Chỉ khi có Wi-Fi</string>
     <string name="upload_remove_after">Xoá khỏi điện thoại khi đã lên máy chủ</string>
     <plurals name="sessions_removed_after_upload">
@@ -615,6 +592,8 @@
     <string name="upload_status_done">Đã tải lên %s</string>
     <string name="upload_status_failed">Tải lên thất bại: %s</string>
     <string name="upload_status_retrying">Tải lên bị gián đoạn, sẽ thử lại: %s</string>
+    <string name="upload_auth_failed">Mã truy cập đã hết hạn hoặc bị thu hồi</string>
+    <string name="upload_no_space">Máy không đủ chỗ trống để chuẩn bị gửi. Hãy dọn bớt rồi thử lại.</string>
     <string name="upload_action">Tải lên</string>
     <string name="upload_now">Tải lên ngay</string>
     <string name="upload_retry">Thử lại</string>
@@ -731,15 +710,184 @@
     <string name="plan_done">Xong</string>
     <string name="onboarding_signs_text">Camera nhìn thẳng về phía trước.</string>
     <!-- Camera 360 (docs/camera360.md) -->
-    <string name="setup_camera360_choice">Camera 360</string>
+    <string name="setup_camera360_choice">360°</string>
     <string name="setup_camera360_short">Camera 360</string>
     <string name="setup_camera360_hint">Điện thoại chỉ ghi GPS, không chụp ảnh.</string>
     <string name="setup_camera360_info">Camera 360 quay đường, điện thoại ghi GPS. Sau Bắt đầu, đưa mã QR trước camera 2–3 giây.</string>
-    <string name="c360_sync_hint">Đưa trước camera 360, 2–3 giây</string>
+    <string name="c360_sync_hint">Đưa mã này trước camera 360 trong 2–3 giây</string>
     <string name="c360_sync_done">Xong</string>
     <string name="c360_resync">Đồng bộ lại</string>
     <string name="c360_gps_wait">Đang chờ GPS…</string>
     <string name="c360_speed">km/h</string>
     <string name="c360_screen_off">Có thể tắt màn hình.</string>
     <string name="c360_discard_body">Chuyến đi bị xoá khỏi điện thoại, không gửi đi.</string>
+    <!-- Camera 360: điện thoại điều khiển Ricoh Theta (docs/camera360.md §4) -->
+    <string name="theta_name">Ricoh Theta</string>
+    <string name="theta_hint">Bật camera và Wi-Fi. Số serial ở đáy camera.</string>
+    <string name="theta_serial">Số serial hoặc tên Wi-Fi</string>
+    <string name="theta_password">Mật khẩu</string>
+    <string name="theta_serial_needed">Nhập số serial</string>
+    <string name="theta_connect">Kết nối</string>
+    <string name="theta_reconnect">Kết nối lại</string>
+    <string name="theta_connecting">Đang kết nối…</string>
+    <string name="theta_connected">Đã kết nối %1$s</string>
+    <string name="theta_battery">pin %1$d%%</string>
+    <string name="theta_not_connected">Chưa kết nối</string>
+    <string name="theta_lost">Mất Wi-Fi camera</string>
+    <string name="theta_failed">Không kết nối được: %1$s</string>
+    <string name="theta_failed_wifi">Không vào được Wi-Fi của camera: camera đã bật chưa, ở gần chưa, mật khẩu đúng chưa?</string>
+    <string name="theta_every">Chụp mỗi</string>
+    <string name="theta_shots">Ảnh</string>
+    <string name="theta_skipped">Bỏ qua</string>
+    <string name="theta_failed_count">Lỗi</string>
+    <string name="theta_last_error">Lỗi: %1$s</string>
+    <string name="guide360_title">Hướng dẫn quay 360</string>
+    <string name="guide360_gopro">GoPro MAX</string>
+    <string name="guide360_theta">Ricoh Theta</string>
+    <string name="guide360_open">Hướng dẫn quay</string>
+    <string-array name="guide360_gopro_lines">
+        <item># Chuẩn bị (một lần)</item>
+        <item>Kết nối app GoPro Quik một lần để chỉnh giờ cho camera.</item>
+        <item>Bật GPS: Tùy chọn → Khu vực → GPS: Bật.</item>
+        <item>Thẻ nhớ 128 GB trở lên, loại nhanh (V30).</item>
+        <item>Chế độ: Video 360, 5.6K 30 fps.</item>
+        <item># Gắn camera</item>
+        <item>Trên gậy, cao hơn mũ bảo hiểm 30–50 cm.</item>
+        <item>Thẳng đứng: một ống kính nhìn trước, một nhìn sau.</item>
+        <item>Gắn chắc, không rung lắc.</item>
+        <item># Mỗi chuyến</item>
+        <item>Bật camera, chờ biểu tượng GPS ngừng nhấp nháy.</item>
+        <item>Trên điện thoại: Camera 360 → Bắt đầu.</item>
+        <item>Bấm quay trên GoPro.</item>
+        <item>Đưa mã QR trên điện thoại trước camera 2–3 giây.</item>
+        <item>Chạy 20–30 km/h, chậm lại gần biển báo.</item>
+        <item>Kết thúc: đưa mã QR lần nữa, rồi dừng quay.</item>
+        <item># Về văn phòng</item>
+        <item>Chép file .360 từ thẻ nhớ.</item>
+        <item>Xuất video 360 bằng GoPro Player.</item>
+        <item>Gửi file đã xuất cùng chuyến đi để xử lý.</item>
+        <item># Mẹo</item>
+        <item>Lau ống kính trước mỗi chuyến.</item>
+        <item>Nghỉ 20–30 phút một lần để máy không quá nóng.</item>
+        <item>Đi cả hai chiều nếu được: vị trí chính xác hơn.</item>
+    </string-array>
+    <string-array name="guide360_theta_lines">
+        <item># Mỗi chuyến</item>
+        <item>Bật camera và Wi-Fi của camera.</item>
+        <item>Camera 360 → Điều khiển camera: Ricoh Theta.</item>
+        <item>Nhập số serial (dưới đáy camera).</item>
+        <item>Bấm Kết nối, chọn mạng THETA.</item>
+        <item>Bắt đầu: điện thoại tự chụp và gắn GPS vào mỗi ảnh.</item>
+        <item>Kết thúc → Lưu.</item>
+        <item># Về văn phòng</item>
+        <item>Chép thư mục DCIM/100RICOH qua cáp USB.</item>
+        <item>Gửi ảnh cùng chuyến đi để xử lý.</item>
+        <item># Lưu ý</item>
+        <item>Theta cần vài giây cho mỗi ảnh: chạy chậm hoặc chọn 12–20 m.</item>
+        <item>Theta X: bật Wi-Fi trong menu của camera.</item>
+    </string-array>
+    <string name="setup_camera_label">Camera</string>
+    <string name="setup_camera_phone">Điện thoại</string>
+    <string name="gps_wait_sky">Ra chỗ thoáng, xa nhà cao để bắt GPS</string>
+    <string name="setup_change">Đổi</string>
+    <string name="setup_collapse">Thu gọn</string>
+    <string name="summary_title">Đã lưu chuyến đi</string>
+    <string name="summary_upload_no_token">Chưa có mã truy cập: tải lên trong Cài đặt</string>
+    <string name="summary_upload_wifi">Đang chờ Wi-Fi</string>
+    <string name="summary_upload_waiting">Đang chờ gửi</string>
+    <string name="summary_upload_sending">Đang gửi… %1$d%%</string>
+    <string name="summary_upload_sent">Đã gửi ✓</string>
+    <string name="summary_upload_failed">Gửi lỗi: %1$s</string>
+    <string name="summary_upload_not_sent">Chưa gửi</string>
+    <string name="summary_done">Xong</string>
+    <string name="summary_theta_shots">ảnh 360</string>
+    <string name="summary_theta_skipped">bỏ lỡ</string>
+    <string name="summary_theta_failed">lỗi</string>
+    <string name="summary_open_settings">Mở Cài đặt</string>
+    <string name="c360_end_no_sync">Chưa quay mã đồng bộ đủ 3 giây: video không khớp được với đường đi. Hãy bấm Đồng bộ lại trước.</string>
+    <!-- Camera 360 settings page, New ride line, serial reader, onboarding step -->
+    <string name="c360_title">Camera 360</string>
+    <string name="c360_your_camera">Camera của bạn</string>
+    <string name="c360_model_none">Không dùng</string>
+    <string name="c360_model_gopro">GoPro MAX</string>
+    <string name="c360_model_insta">Insta360</string>
+    <string name="c360_model_theta">Ricoh Theta</string>
+    <string name="c360_model_other">Khác</string>
+    <string name="c360_model_other_name">Camera khác</string>
+    <string name="c360_none_hint">Chọn camera để quay đường 360°.</string>
+    <string name="c360_sync_note">Chuyến đi dùng mã QR đồng bộ: sau Bắt đầu, đưa mã trước camera.</string>
+    <string name="c360_theta_title">Ghép Ricoh Theta</string>
+    <string name="c360_gopro_qr_title">Cài giờ và GPS bằng mã QR</string>
+    <string name="c360_gopro_qr_sub">Cần GoPro Labs. Cài giờ, bật GPS, quay 360 5.6K 30.</string>
+    <string name="c360_gopro_qr_show">Hiện mã QR</string>
+    <string name="c360_gopro_qr_hint">Cài GoPro Labs, rồi đưa mã trước camera GoPro</string>
+    <string name="c360_gopro_labs_link">Cài GoPro Labs: gopro.github.io/labs</string>
+    <string name="c360_line_none">Chưa chọn camera</string>
+    <string name="c360_choose">Chọn camera</string>
+    <string name="c360_line_sync">%1$s · đồng bộ bằng mã QR</string>
+    <string name="c360_state_connected">đã kết nối</string>
+    <string name="c360_state_off">chưa kết nối</string>
+    <string name="c360_state_connecting">đang kết nối…</string>
+    <string name="c360_state_lost">mất Wi-Fi</string>
+    <string name="c360_state_failed">không kết nối được</string>
+    <string name="c360_every">mỗi %1$d m</string>
+    <string name="c360_paired">đã ghép</string>
+    <string name="c360_not_paired">chưa ghép</string>
+    <string name="serial_scan_open">Đọc số serial</string>
+    <string name="serial_scan_hint">Hướng vào nhãn dưới đáy camera</string>
+    <string name="serial_scan_searching">Đang tìm số serial…</string>
+    <string name="serial_scan_found">Số serial: %1$s</string>
+    <string name="serial_scan_use">Dùng số này</string>
+    <string name="serial_scan_cancel">Hủy</string>
+    <string name="serial_scan_need_camera">Cần quyền camera</string>
+    <string name="onboarding_cam360_lead">Bạn có dùng camera 360 không?</string>
+    <string name="onboarding_cam360_no">Không</string>
+    <string name="onboarding_cam360_no_sub">Chỉ dùng camera điện thoại</string>
+    <string name="onboarding_cam360_yes">Có</string>
+    <string name="onboarding_cam360_yes_sub">GoPro MAX, Insta360, Ricoh Theta…</string>
+    <!-- Camera 360: kiểm tra camera -->
+    <string name="check_title">Kiểm tra camera</string>
+    <string name="check_sub">Chụp 1 ảnh thử rồi xoá</string>
+    <string name="check_run">Kiểm tra camera</string>
+    <string name="check_again">Kiểm tra lại</string>
+    <string name="check_cancel">Huỷ</string>
+    <string name="check_ride_on">Đang có chuyến đi dùng camera</string>
+    <string name="check_today">Đã kiểm tra hôm nay ✓</string>
+    <string name="check_line_today">đã kiểm tra hôm nay ✓</string>
+    <string name="check_line_not">chưa kiểm tra</string>
+    <string name="check_step_wifi">Kết nối Wi-Fi camera</string>
+    <string name="check_step_camera">Đúng camera Ricoh</string>
+    <string name="check_step_clock">Chỉnh giờ camera theo điện thoại</string>
+    <string name="check_step_gps">Ghi vị trí GPS</string>
+    <string name="check_step_shot">Chụp thử 1 ảnh</string>
+    <string name="check_step_thumb">Tải ảnh về điện thoại</string>
+    <string name="check_step_exif">Ảnh có toạ độ GPS</string>
+    <string name="check_step_delete">Xoá ảnh thử khỏi camera</string>
+    <string name="check_power_info">Bật/tắt camera: bằng nút nguồn (không điều khiển qua Wi-Fi được)</string>
+    <string name="check_serial">serial %1$s</string>
+    <string name="check_accuracy">±%1$d m</string>
+    <string name="check_shot_speed">%1$s s/ảnh → chụp kịp mỗi %2$d m đến ~%3$d km/h</string>
+    <string name="check_exif_off">lệch %1$d m</string>
+    <string name="check_fix_serial">Nhập số serial ở trên</string>
+    <string name="check_fix_not_ricoh">Không phải camera Ricoh: xem lại tên Wi-Fi</string>
+    <string name="check_fix_wrong_serial">Sai số serial: xem số ở đáy camera</string>
+    <string name="check_fix_no_answer">Camera không trả lời: tắt rồi bật lại camera</string>
+    <string name="check_fix_clock">Theta X: trong menu camera, đặt Ngày giờ = Tự động</string>
+    <string name="check_fix_no_gps">Cần GPS: ra chỗ thoáng</string>
+    <string name="check_fix_gps_refused">Camera không nhận vị trí. Máy tính vẫn đặt ảnh theo đường đi của điện thoại</string>
+    <string name="check_fix_shot">Không chụp được: xem thẻ nhớ, pin, chế độ chụp ảnh</string>
+    <string name="check_fix_download">Không tải được ảnh: thử lại</string>
+    <string name="check_fix_exif_no_gps">Ảnh không có toạ độ. Không sao: máy tính đặt ảnh theo đường đi của điện thoại</string>
+    <string name="check_fix_exif_far">Toạ độ trong ảnh lệch xa. Không sao: máy tính đặt ảnh theo đường đi của điện thoại</string>
+    <string name="check_fix_delete">Xoá ảnh thử bằng tay</string>
+    <string name="check_fix_error">Lỗi</string>
+    <string name="check_manual_title">Kiểm tra trước khi đi</string>
+    <string name="check_manual_sub">Đánh dấu mỗi ngày</string>
+    <string name="check_item_labs">Đã cài GoPro Labs</string>
+    <string name="check_item_setup_qr">Camera đã quét mã QR cài đặt (bíp + xác nhận trên màn hình)</string>
+    <string name="check_item_gps">GPS camera đã bật</string>
+    <string name="check_item_clock">Đồng hồ camera đúng / sẽ quét mã QR đồng bộ lúc bắt đầu</string>
+    <string name="check_item_gps_any">GPS (nếu có) bật</string>
+    <string name="check_item_card">Thẻ nhớ còn trống</string>
+    <string name="check_item_battery">Pin đầy</string>
 </resources>

@@ -20,6 +20,10 @@ Stage 3 of the pipeline (docs/pipeline.md): confirm what the agentic processing 
 - **Google** (decided 2026-11-15, docs/pipeline.md): fields the photos lack are filled from Google and marked; a field
   that matches or differs from Google is labelled on the review screen only. Labels never reach the published data;
   Google-filled fields are listed in `fromGoogle` (GeoJSON / CSV) and left out of the `.osm` file.
+- **Delete ride** (keys with the `delete` scope, or the admin): a ride too poor to process or review is deleted from
+  the server for everyone, the phone's upload and every agent result of it, then from this browser. On a ride not
+  downloaded it is in the list; on a downloaded one, next to Publish. Not while an agent is processing it or another
+  reviewer has it checked out. The 🗑 on a downloaded row only removes this browser's copy.
 - **Clear all data** (⚙): removes every session, photo and review from this browser, to import fresh sessions.
 - **Publish** (in a session): that session's confirmed places and removals as GeoJSON and CSV, new places as an
   OpenStreetMap `.osm` file for JOSM. Google's details and pins are never written.

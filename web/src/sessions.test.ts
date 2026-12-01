@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rows } from './sessions'
+import { rows, uploadsOf } from './sessions'
 import type { CloudItem } from './cloud'
 import type { Dataset } from './types'
 
@@ -50,5 +50,22 @@ describe('session rows', () => {
 
   it('no connection: the downloaded sessions only', () => {
     expect(rows(null, [ds('a', 'x')]).map((x) => x.state)).toEqual(['local'])
+  })
+})
+
+describe("a ride's uploads (delete from the server)", () => {
+  it('every upload of the session, finished or not, raw rides first; other sessions left alone', () => {
+    const res1 = item({ id: 'res1', createdAt: '2026-11-21T10:00:00Z' })
+    const res2 = item({ id: 'res2', createdAt: '2026-11-20T10:00:00Z' })
+    const half = item({ id: 'half', type: 'raw-session', complete: false, offset: 10 })
+    const raw = item({ id: 'raw', type: 'raw-session', createdAt: '2026-11-19T10:00:00Z' })
+    const other = item({ id: 'other', sessionId: 's2' })
+    expect(uploadsOf([res1, res2, half, raw, other], 's1').map((u) => u.id)).toEqual(['half', 'raw', 'res1', 'res2'])
+  })
+
+  it('an upload without a session id is its own session; no list, nothing', () => {
+    const bare = item({ id: 'bare', sessionId: null })
+    expect(uploadsOf([bare], 'bare').map((u) => u.id)).toEqual(['bare'])
+    expect(uploadsOf(null, 's1')).toEqual([])
   })
 })
