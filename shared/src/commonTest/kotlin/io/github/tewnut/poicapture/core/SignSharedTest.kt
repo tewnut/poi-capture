@@ -33,23 +33,20 @@ class SignSharedTest {
     }
 
     @Test fun boostMakesSignsPhotosDenserAndEdgeShotsRestartTheSpacing() {
-        fun ride(boosted: Boolean): Int {
+        // one frame's distance counts 2.6 times as much with a sign in view (photo counts come in whole frames)
+        fun progressAfter(boosted: Boolean): Double {
             val t = SweepShotTimer("signs", hand = false)
-            val boost = SignBoost()
-            t.boost = boost
-            var shots = 0
-            var ns = 1_000_000_000L
-            t.start(ns)
-            repeat(300) {                                    // 30 s at 10 fps, 8 m/s
-                ns += 100_000_000L
-                if (boosted && it % 3 == 0) boost.onFrame(ns, listOf(SignBox(0.4f, 0.4f, 0.45f, 0.45f, 0.9f, 0)))
-                if (t.onFrame(ns, Double.NaN, 10.0, 0.1, 0.0, 8.0, true, false, 8.0, 0.1, ns / 1_000_000)) { t.shot(); shots++ }
-            }
-            return shots
+            val b = SignBoost()
+            t.boost = b
+            t.start(0)
+            t.shot()                                         // the first photo (due at once) is taken: count from 0
+            if (boosted) b.onFrame(50_000_000L, listOf(SignBox(0.4f, 0.4f, 0.45f, 0.45f, 0.9f, 0)))
+            t.onFrame(100_000_000L, Double.NaN, 10.0, 0.1, 0.0, 8.0, true, false, 100.0, 0.1, 100)
+            return t.progress
         }
-        val plain = ride(false)
-        val boosted = ride(true)
-        assertTrue(boosted > plain * 2, "boosted $boosted vs plain $plain")
+        val plain = progressAfter(false)
+        assertTrue(plain > 0.0)
+        assertEquals(2.6, progressAfter(true) / plain, 1e-9)
 
         val t = SweepShotTimer("signs", hand = false)
         t.boost = SignBoost()
