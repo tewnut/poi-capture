@@ -1,0 +1,23 @@
+Quét Phố helps map contributors collect data right on the street: shops, house numbers and traffic signs.
+
+STREET SWEEP
+Mount the phone on a motorbike or hold it, choose what to capture and ride along the street. The app photographs the row of buildings, or the road ahead, at the right pace for your speed, sharp enough to read the signboards.
+• Shops: name, trade, phone and opening hours from the signboard.
+• House numbers: denser, slower capture to read small number plates.
+• Traffic signs: the camera looks ahead; the app spots signs and photographs them more often as you approach.
+
+PLACE CAPTURE
+Stop at a shop and photograph its front, sign and entrance; every photo records where it was taken and which way the camera looked.
+
+ACCURATE POSITIONS
+Every photo carries its GPS position, the street, the camera direction and speed. The app only shoots when GPS is accurate enough and tells you when the signal is weak. Offline maps keep street names available without a connection.
+
+SEND AND PROCESS
+Rides stay on the phone until you upload them to your team's server. There the photos are read, faces and number plates are blurred, and reviewers check each place before it goes on the map.
+
+The app is for contributors of a map data collection team; an upload key from the team is needed to send rides.
+
+Permissions:
+• Camera: photograph shop fronts and signs.
+• Precise location: know where each photo was taken and on which street.
+• Notifications and foreground service: keep recording the ride with the screen off.

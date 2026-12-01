@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:BVP;src:url(../../../app/src/main/res/font/be_vietnam_pro_extrabold.ttf);font-weight:800}
+html,body{margin:0;padding:0}
+.c{width:1080px;height:1920px;background:linear-gradient(45deg,#7BCF00,#BEFF00);font-family:BVP;color:#0A0A0A;position:relative;overflow:hidden}
+h1{position:absolute;top:96px;left:80px;right:80px;margin:0;font-size:66px;font-weight:800;line-height:1.18;letter-spacing:-0.5px;text-align:center}
+img{position:absolute;left:50%;top:400px;width:760px;transform:translateX(-50%);border-radius:44px;border:10px solid #0A0A0A;box-shadow:0 30px 80px rgba(0,0,0,.28)}
+</style></head><body><div class="c"><h1 id="t"></h1><img id="i"></div>
+<script>const q=new URLSearchParams(location.search);document.getElementById('t').innerHTML=q.get('t');document.getElementById('i').src='phone/raw_'+q.get('n')+'.png';</script></body></html>

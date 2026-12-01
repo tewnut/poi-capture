@@ -1,0 +1,23 @@
+Quét Phố giúp cộng tác viên thu thập dữ liệu bản đồ ngay trên đường phố: cửa hàng, số nhà và biển báo giao thông.
+
+ĐI QUÉT ĐƯỜNG
+Gắn điện thoại lên xe máy hoặc cầm tay, chọn việc cần quét và chạy dọc con đường. Ứng dụng tự chụp dãy nhà hoặc phía trước đường theo tốc độ của bạn, mỗi ảnh đủ nét để đọc được biển hiệu.
+• Cửa hàng: tên, ngành nghề, số điện thoại, giờ mở cửa trên biển hiệu.
+• Số nhà: chụp dày hơn và chậm hơn để đọc được biển số nhà nhỏ.
+• Biển báo giao thông: camera nhìn về phía trước, ứng dụng nhận ra biển báo và chụp dày hơn khi đến gần biển.
+
+CHỤP TỪNG ĐỊA ĐIỂM
+Dừng tại một cửa hàng, chụp mặt tiền, biển hiệu và lối vào; ứng dụng ghi vị trí và hướng chụp cho từng ảnh.
+
+VỊ TRÍ CHÍNH XÁC
+Mỗi ảnh mang theo vị trí GPS, tên đường, hướng camera và tốc độ. Ứng dụng chỉ chụp khi GPS đủ chính xác và nhắc bạn khi tín hiệu yếu. Bản đồ ngoại tuyến giúp nhận ra con đường cả khi không có mạng.
+
+GỬI VÀ XỬ LÝ
+Chuyến đi được lưu trên máy cho đến khi bạn tải lên máy chủ của nhóm. Ở đó, ảnh được đọc, khuôn mặt và biển số xe được làm mờ, và các địa điểm được người kiểm duyệt xem lại trước khi đưa lên bản đồ.
+
+Ứng dụng dành cho cộng tác viên của nhóm thu thập dữ liệu bản đồ; cần mã tải lên do nhóm cấp để gửi chuyến đi.
+
+Quyền ứng dụng cần:
+• Máy ảnh: chụp mặt tiền và biển báo.
+• Vị trí chính xác: biết mỗi ảnh được chụp ở đâu, trên con đường nào.
+• Thông báo và chạy nền: tiếp tục ghi chuyến đi khi tắt màn hình.
