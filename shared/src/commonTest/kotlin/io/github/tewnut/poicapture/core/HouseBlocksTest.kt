@@ -23,7 +23,8 @@ class HouseBlocksTest {
 
     @Test fun platesAsTheAndroidAppWritesThem() {
         val lines = HouseNumbers.groupBlocks(listOf(
-            HouseNumbers.Line("102", intArrayOf(100, 400, 160, 440)), HouseNumbers.Line("Hàng Bông", intArrayOf(90, 445, 200, 470)),
+            // a door plate as it is painted: the number, its ward line under it ("Phường ..." is an address line)
+            HouseNumbers.Line("102", intArrayOf(100, 400, 160, 440)), HouseNumbers.Line("Phường Hàng Bông", intArrayOf(90, 445, 230, 470)),
             HouseNumbers.Line("ĐT 0912 345 678", intArrayOf(600, 300, 900, 330))))
         val hints = HouseNumbers.read(lines, 1000, "Hàng Bông")
         val json = HouseNumbers.platesJson(hints)
