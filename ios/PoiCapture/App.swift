@@ -338,9 +338,10 @@ struct RideSummaryView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        // removed from the phone once on the server: the summary keeps saying "sent"
-        let s = store.sessions.first { $0.id == id }
-        let line = uploader.line(id, exists: s != nil)
+        // removed from the phone once on the server: the summary keeps saying "sent"; cut per street at upload: its parts
+        let parts = store.sessions.filter { $0.parentId == id }
+        let s = store.sessions.first { $0.id == id } ?? combined(parts)
+        let line = uploader.line(ride: id, parts: parts.map { $0.id }, exists: s != nil)
         NavigationStack {
             VStack(spacing: 20) {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 48)).foregroundStyle(.green)
@@ -393,6 +394,16 @@ struct RideSummaryView: View {
         case .noToken, .notSent: return .orange
         default: return .blue
         }
+    }
+
+    /** The parts of a ride cut per street, summed as one ride for the summary. */
+    private func combined(_ parts: [CaptureSession]) -> CaptureSession? {
+        guard var r = parts.first else { return nil }
+        r.photoCount = parts.reduce(0) { $0 + ($1.photoCount ?? 0) }
+        r.distanceM = parts.reduce(0.0) { $0 + ($1.distanceM ?? 0) }
+        r.startedMs = parts.compactMap { $0.startedMs }.min()
+        r.endedMs = parts.compactMap { $0.endedMs }.max()
+        return r
     }
 
     private func minutes(_ s: CaptureSession) -> Int {

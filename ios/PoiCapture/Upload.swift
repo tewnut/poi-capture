@@ -195,6 +195,20 @@ final class Uploader: ObservableObject {
         let endpoint: String? = await MainActor.run { self.endpoint }
         guard let store = self.store, let endpoint else { return }
         guard let session = store.load(id) else { await MainActor.run { self.forget(id) }; return }
+        // a street ride over several streets is cut into one ride per street before anything is sent (not once an
+        // upload of it has started: that one goes on as it is); each part is then uploaded on its own
+        if rec.direct == nil && rec.tusUrl == nil && !FileManager.default.fileExists(atPath: zipURL(id).path)
+            && session.isSweep && session.parentId == nil {
+            let parts = RideSplitter.split(store: store, sessionId: id, noStreet: NSLocalizedString("No street name", comment: ""))
+            if !parts.isEmpty {
+                await MainActor.run {
+                    store.reload()
+                    self.forget(id)
+                    for p in parts { self.enqueue(p, manual: rec.manual) }
+                }
+                return
+            }
+        }
         await MainActor.run { self.save(id) { $0.status = "uploading" } }
         do {
             let zip = zipURL(id)
@@ -447,6 +461,24 @@ final class Uploader: ObservableObject {
             return .waiting
         default: return .notSent
         }
+    }
+
+    /**
+     * A ride cut into parts at upload (or not): its parts' lines as one, the least advanced first (Android
+     * RideUpload.of): a failure, then sending (bytes over the parts), Wi-Fi, waiting, not sent; sent only when all are.
+     */
+    func line(ride id: String, parts: [String], exists: Bool) -> Line {
+        if parts.isEmpty { return line(id, exists: exists) }
+        let lines = parts.map { line($0, exists: true) }
+        if let f = lines.first(where: { if case .failed = $0 { return true }; return false }) { return f }
+        if lines.contains(where: { if case .sending = $0 { return true }; return false }) {
+            let recs = parts.map { record($0) }.filter { $0.size > 0 }
+            let total = recs.reduce(Int64(0)) { $0 + $1.size }
+            let done = recs.reduce(Int64(0)) { $0 + ($1.status == "done" ? $1.size : min($1.sent, $1.size)) }
+            return .sending(total > 0 ? Int(done * 100 / total) : 0)
+        }
+        for k in [Line.wifi, .waiting, .noToken, .notSent] where lines.contains(k) { return k }
+        return .sent
     }
 
     // ---------------------------------------------------------------- connection test (Settings)

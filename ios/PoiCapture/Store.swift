@@ -89,6 +89,9 @@ struct CaptureSession: Codable, Identifiable {
     var photoCount: Int?
     var distanceM: Double?
     var uploadedMs: Int64?
+    /** A part of a ride cut per street at upload (RideSplitter): the ride it came from and its number. */
+    var parentId: String?
+    var part: Int?
 
     var isSweep: Bool { kind == "sweep" }
     var shotCount: Int { isSweep ? (photoCount ?? 0) : photos.count }
