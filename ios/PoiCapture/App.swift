@@ -68,7 +68,7 @@ struct OnboardingView: View {
                 }
                 .font(.subheadline)
                 Section(header: Text("Upload server"), footer: Text("Ask your project lead for a setup QR code. Without one, rides are shared as files.")) {
-                    Button { scanning = true } label: { Label("Scan the setup QR code", systemImage: "qrcode.viewfinder") }
+                    Button { openScanner() } label: { Label("Scan the setup QR code", systemImage: "qrcode.viewfinder") }
                     if uploader.configured {
                         Text(uploader.tokenName.isEmpty ? NSLocalizedString("Set up from the QR code", comment: "")
                              : String(format: NSLocalizedString("Set up as “%@”", comment: ""), uploader.tokenName)).foregroundStyle(.green)
@@ -100,6 +100,20 @@ struct OnboardingView: View {
                 }
                 .ignoresSafeArea()
             }
+        }
+    }
+
+    /** The scanner needs the camera, which the access gate only asks for after this page. */
+    private func openScanner() {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: scanning = true
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { ok in
+                DispatchQueue.main.async {
+                    if ok { scanning = true } else { message = NSLocalizedString("The camera is off for this app: allow it in iPhone Settings to scan.", comment: "") }
+                }
+            }
+        default: message = NSLocalizedString("The camera is off for this app: allow it in iPhone Settings to scan.", comment: "")
         }
     }
 }

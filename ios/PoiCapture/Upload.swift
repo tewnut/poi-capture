@@ -15,8 +15,9 @@ import UIKit
  * - automatically after a ride ends (on Wi-Fi only, unless the rider asked otherwise), never while recording, with
  *   retries; uploaded = sent, and the ride is removed from the phone once the server holds every byte (an option).
  * The parts go by a background URLSession (PartUploads): they keep going when the app leaves the screen or the phone
- * locks. Building the zip and joining the parts need the app: a ride whose zip is not built yet starts the next time
- * the app is open, and the parts sent while it slept are joined when iOS wakes it (or at the next opening).
+ * locks. Building the zip and joining the parts need the app running: a ride whose zip is not built yet starts the
+ * next time the app is open, and the parts sent while it slept are joined at the next opening (or while it still runs
+ * in the background).
  */
 final class Uploader: ObservableObject {
     static let defaultURL = "https://poi-uploader.4hum.ai/files/"

@@ -106,6 +106,12 @@ struct CenterPinMap: UIViewRepresentable {
         m.pointOfInterestFilter = .excludingAll
         m.setRegion(MKCoordinateRegion(center: start, latitudinalMeters: 60, longitudinalMeters: 60), animated: false)
         m.delegate = context.coordinator
+        // our own recognizers, next to the map's: a pan or pinch by the contributor marks the map as moved
+        for g in [UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.touched(_:))),
+                  UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.touched(_:)))] as [UIGestureRecognizer] {
+            g.delegate = context.coordinator
+            m.addGestureRecognizer(g)
+        }
         return m
     }
 
@@ -118,16 +124,17 @@ struct CenterPinMap: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, MKMapViewDelegate {
+    final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: CenterPinMap
         var userMoved = false
         init(_ p: CenterPinMap) { parent = p }
 
-        /** Only a pan by the contributor counts (not the map settling or "Use the GPS position"). */
-        func mapView(_ m: MKMapView, regionWillChangeAnimated animated: Bool) {
-            let touched = m.subviews.first?.gestureRecognizers?.contains { $0.state == .began || $0.state == .changed } ?? false
-            if touched { userMoved = true }
+        /** Only a pan or pinch by the contributor counts (not the map settling or "Use the GPS position"). */
+        @objc func touched(_ g: UIGestureRecognizer) {
+            if g.state == .began { userMoved = true }
         }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         func mapView(_ m: MKMapView, regionDidChangeAnimated animated: Bool) {
             guard userMoved else { return }
