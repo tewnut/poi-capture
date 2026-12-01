@@ -75,10 +75,15 @@ iOS gives an app less than Android does, so an iPhone ride is good but not the s
   before the acceleration estimate settles); the acceleration method is Android only. Held by hand each photo has its
   compass bearing (`compass`; Android fuses it with the gyroscope, `gyroCompass`).
 - **imu.csv** has gyroscope (`g`) and accelerometer (`a`) rows, no rotation-vector rows.
-- **Not yet on the iPhone**: offline road packs, house-number reading and the sign detector on a street ride (hints
-  only; the agent reads the photos), denser photos near a sign, cutting a ride per street before upload, Camera 360
-  and indoor walks. Building a ride's zip and joining its uploaded parts need the app open (the parts themselves go
-  on in the background).
+- **As on Android since 0.22.4 (branch ios-sweep)**: the traffic-sign detector (the same YOLOX-Nano model, run by
+  Core ML: ios/PoiCapture/SignsNano.mlpackage, converted by tools/coreml and checked against the ONNX model) with the
+  sign boost (denser photos while a sign is in view, an extra photo at the frame edge); house numbers read on address
+  rides (Apple Vision, the shared HouseNumbers rules); a ride cut per street before upload; offline road packs (the
+  same catalogue and packs, read in place); the Reviewer's field tasks; Camera 360 with a sync QR code (GoPro MAX,
+  Insta360…).
+- **Not yet on the iPhone**: Ricoh Theta control (its Wi-Fi needs Apple's hotspot entitlement) and indoor walks.
+  Building a ride's zip and joining its uploaded parts need the app open (the parts themselves go on in the
+  background).
 - **Photo size**: a 16:9 format at the asked long edge or the next size the camera offers (e.g. 3840 x 2160 for 2560;
   house numbers: the largest 16:9 size). No GPS in the photos' EXIF (as on Android; the manifest holds it).
 

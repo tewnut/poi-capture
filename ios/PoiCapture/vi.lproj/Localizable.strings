@@ -250,3 +250,14 @@
 "%@ is not usable: %@" = "%@ không dùng được: %@";
 "%@ road data installed" = "Đã cài dữ liệu đường %@";
 "Download of %@ failed: %@" = "Tải %@ thất bại: %@";
+"Camera 360" = "Camera 360";
+"km/h" = "km/h";
+"km" = "km";
+"Waiting for GPS… The ride starts by itself, then the sync code is shown." = "Đang chờ GPS… Chuyến đi tự bắt đầu, rồi mã đồng bộ hiện ra.";
+"The 360 camera records (video or time-lapse); the phone records only where you ride." = "Camera 360 quay (video hoặc time-lapse); điện thoại chỉ ghi lại đường bạn đi.";
+"The phone may go in a pocket: its camera stays off." = "Có thể để điện thoại trong túi: camera của điện thoại không bật.";
+"After the ride, copy the camera's files to the processing PC." = "Sau chuyến đi, chép file của camera sang máy xử lý.";
+"Sync again" = "Đồng bộ lại";
+"Hold this code in front of the 360 camera for 2–3 seconds" = "Đưa mã này trước camera 360 trong 2–3 giây";
+"A 360 camera films the street; the phone records where you ride and shows it a sync code." = "Camera 360 quay đường phố; điện thoại ghi lại đường đi và đưa mã đồng bộ cho camera.";
+"Camera 360 · %.1f km" = "Camera 360 · %.1f km";

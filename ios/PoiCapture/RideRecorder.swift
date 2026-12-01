@@ -19,6 +19,10 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
     let target: String
     let hand: Bool
     let store: SessionStore
+    /** Camera 360: GPS and motion only, the phone's camera stays off (docs/camera360.md). */
+    let cam360: Bool
+    /** Camera 360: how many times the sync code was shown. */
+    @Published private(set) var syncCount = 0
     let camera = SweepCamera()
 
     // what the capture screen shows
@@ -90,6 +94,7 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
         self.target = target
         self.hand = hand
         self.store = store
+        cam360 = target == "camera360"
         ride = SweepRide(target: target, hand: hand, maxAccuracyM: 30, offRoadWarnM: 60)
         timer = SweepShotTimer(target: target, hand: hand)
         doc = store.sweepDoc(sessionId) ?? "{}"
@@ -128,9 +133,9 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
         lm.startUpdatingLocation()
         startMotion()
 
-        camera.onFrame = { [weak self] f in self?.onFrame(f) }
+        if !cam360 { camera.onFrame = { [weak self] f in self?.onFrame(f) } }
         if target == "signs" { openSignDetector() }
-        camera.start(longEdge: Int(ride.photoLongEdge))
+        if !cam360 { camera.start(longEdge: Int(ride.photoLongEdge)) }
         tick = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.onTick() }
 
         let nc = NotificationCenter.default
@@ -199,8 +204,9 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
         let now = nowMs()
         let s = store.load(sessionId)
         let stamp = SessionStore.stamp(s?.startedMs ?? s?.createdMs ?? now)
-        let name = SweepExport.shared.sessionName(items: LineFile.lines(store.itemsURL(sessionId)), ways: LineFile.lines(store.waysURL(sessionId)),
-                                                  stamp: stamp, fallback: NSLocalizedString("No street name", comment: ""))
+        let name = cam360 ? "Camera 360 \(stamp)"
+            : SweepExport.shared.sessionName(items: LineFile.lines(store.itemsURL(sessionId)), ways: LineFile.lines(store.waysURL(sessionId)),
+                                             stamp: stamp, fallback: NSLocalizedString("No street name", comment: ""))
         doc = SweepExport.shared.withRide(session: doc, ride: ride)
         doc = SweepExport.shared.withTime(session: doc, key: "endedAt", ms: now)
         doc = SweepExport.shared.withText(session: doc, key: "name", value: name)
@@ -626,5 +632,21 @@ final class RideRecorder: NSObject, ObservableObject, CLLocationManagerDelegate 
                 self.lastPlate = best
             }
         }
+    }
+
+    // ---------------------------------------------------------------- Camera 360 sync
+
+    /**
+     * The sync code was shown from [fromMs] to [toMs] (epoch ms, the clock of the track's times), at the "start", the
+     * "end" or by hand ("manual"): kept in session.camera360.syncs, where the processing looks for the code.
+     */
+    func addSync(fromMs: Int64, toMs: Int64, when: String) {
+        var c = (jsonObject(doc)?["camera360"] as? [String: Any]) ?? [:]
+        var syncs = (c["syncs"] as? [Any]) ?? []
+        syncs.append(["fromMs": fromMs, "toMs": max(toMs, fromMs), "when": when])
+        c["syncs"] = syncs
+        doc = SweepExport.shared.withJson(session: doc, key: "camera360", json: jsonText(c))
+        store.saveSweepDoc(sessionId, doc)
+        syncCount = syncs.count
     }
 }

@@ -47,10 +47,10 @@ struct NewRideView: View {
                     Picker("Mode", selection: $kind) {
                         Text("Street ride").tag("sweep")
                         Text("Place capture").tag("poi")
+                        Text("Camera 360").tag("camera360")
                     }
                     .pickerStyle(.segmented)
-                    Text(kind == "sweep" ? "Ride slowly: photos are taken by themselves." : "Stop at each shop and photograph it.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    Text(modeHint).font(.footnote).foregroundStyle(.secondary)
                 }
                 if kind == "sweep" {
                     Section(header: Text("Target")) {
@@ -107,8 +107,17 @@ struct NewRideView: View {
         }
     }
 
-    /** "Street ride · Places · Fixed mount" or "Place capture". */
+    private var modeHint: String {
+        switch kind {
+        case "poi": return NSLocalizedString("Stop at each shop and photograph it.", comment: "")
+        case "camera360": return NSLocalizedString("A 360 camera films the street; the phone records where you ride and shows it a sync code.", comment: "")
+        default: return NSLocalizedString("Ride slowly: photos are taken by themselves.", comment: "")
+        }
+    }
+
+    /** "Street ride · Places · Fixed mount", "Place capture" or "Camera 360". */
     private var choiceLine: String {
+        if kind == "camera360" { return NSLocalizedString("Camera 360", comment: "") }
         if kind != "sweep" { return NSLocalizedString("Place capture", comment: "") }
         let t: String
         switch target {
@@ -146,6 +155,21 @@ struct NewRideView: View {
             return
         }
         let id = uid("s_")
+        if kind == "camera360" {
+            // the 360 camera takes the pictures: kind camera360, no target, no automatic photos, no mount (docs/camera360.md)
+            var doc = SweepExport.shared.sessionDoc(id: id, createdMs: now, contributor: profile.contributor, holding: "mount",
+                                                    target: "shops", photoLongEdge: 2560, deviceJson: DeviceInfo.json())
+            doc = SweepExport.shared.withJson(session: doc, key: "kind", json: "\"camera360\"")
+            doc = SweepExport.shared.withJson(session: doc, key: "mode", json: "\"photo-manual\"")
+            doc = SweepExport.shared.withJson(session: doc, key: "target", json: nil)
+            doc = SweepExport.shared.withJson(session: doc, key: "camera360", json: "{\"syncs\":[]}")
+            store.saveSweepDoc(id, doc)
+            let s = CaptureSession(id: id, createdMs: now, startedMs: nil, endedMs: nil, contributor: profile.contributor, email: "",
+                                   name: nil, kind: "camera360", target: nil, holding: nil, photoCount: 0)
+            store.save(s)
+            onStart(s)
+            return
+        }
         let longEdge = target == "addresses" ? 4000 : 2560
         let doc = SweepExport.shared.sessionDoc(id: id, createdMs: now, contributor: profile.contributor, holding: holding,
                                                 target: target, photoLongEdge: Int32(longEdge), deviceJson: DeviceInfo.json())

@@ -211,14 +211,18 @@ struct HomeView: View {
             .fullScreenCover(item: $screen) { sc in
                 switch sc {
                 case .setup:
-                    NewRideView(onStart: { s in screen = s.isSweep ? .ride(s) : .place(s) }, onCancel: { screen = nil })
+                    NewRideView(onStart: { s in screen = s.isRide ? .ride(s) : .place(s) }, onCancel: { screen = nil })
                 case .place(let s):
                     CaptureView(session: s) {
                         screen = nil
                         if store.load(s.id) != nil { uploader.rideEnded(s.id); showSummary(s.id) }
                     }
                 case .ride(let s):
-                    SweepCaptureView(session: s, store: store) { saved in screen = nil; if saved { showSummary(s.id) } }
+                    if s.isCam360 {
+                        Camera360CaptureView(session: s, store: store) { saved in screen = nil; if saved { showSummary(s.id) } }
+                    } else {
+                        SweepCaptureView(session: s, store: store) { saved in screen = nil; if saved { showSummary(s.id) } }
+                    }
                 }
             }
             .sheet(item: $summary) { it in
@@ -252,7 +256,10 @@ private struct SessionRow: View {
         let r = uploader.record(s.id)
         VStack(alignment: .leading, spacing: 6) {
             Text(s.name ?? store.name(for: s, fallback: NSLocalizedString("No street name", comment: ""))).font(.headline)
-            if s.isSweep {
+            if s.isCam360 {
+                Text(String(format: NSLocalizedString("Camera 360 · %.1f km", comment: ""), (s.distanceM ?? 0) / 1000))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else if s.isSweep {
                 Text(String(format: NSLocalizedString("%@ · %d photos · %.1f km", comment: ""), targetLabel, s.photoCount ?? 0,
                             (s.distanceM ?? 0) / 1000))
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -262,10 +269,10 @@ private struct SessionRow: View {
             HStack {
                 Text(statusText(r)).font(.caption.bold()).foregroundStyle(statusColor(r)).lineLimit(2)
                 Spacer()
-                if uploader.configured && r.status != "done" && r.status != "uploading" && s.shotCount > 0 {
+                if uploader.configured && r.status != "done" && r.status != "uploading" && s.sendable {
                     Button("Upload") { uploader.enqueue(s.id, manual: true) }.buttonStyle(.bordered)
                 }
-                Button("Send") { send() }.buttonStyle(.borderedProminent).disabled(s.shotCount == 0)
+                Button("Send") { send() }.buttonStyle(.borderedProminent).disabled(!s.sendable)
             }
         }
         .padding(.vertical, 4)
@@ -287,7 +294,7 @@ private struct SessionRow: View {
             let when = Date(timeIntervalSince1970: Double(r.uploadedMs ?? nowMs()) / 1000)
             return String(format: NSLocalizedString("Uploaded %@", comment: ""), f.string(from: when))
         }
-        if s.isSweep && s.endedMs == nil { return NSLocalizedString("Not finished", comment: "") }
+        if s.isRide && s.endedMs == nil { return NSLocalizedString("Not finished", comment: "") }
         let line = uploader.line(s.id, exists: true)
         switch line {
         case .noToken, .notSent: return s.exportedMs == nil ? NSLocalizedString("Not sent", comment: "") : NSLocalizedString("Sent", comment: "")
@@ -348,7 +355,7 @@ struct RideSummaryView: View {
                 Text("Ride saved").font(.title2.bold())
                 if let s {
                     HStack(spacing: 28) {
-                        if s.isSweep {
+                        if s.isRide {
                             stat("\(s.photoCount ?? 0)", NSLocalizedString("photos", comment: ""))
                             stat(String(format: "%.1f km", (s.distanceM ?? 0) / 1000), NSLocalizedString("ridden", comment: ""))
                         } else {

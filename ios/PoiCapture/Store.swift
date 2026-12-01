@@ -94,7 +94,13 @@ struct CaptureSession: Codable, Identifiable {
     var part: Int?
 
     var isSweep: Bool { kind == "sweep" }
-    var shotCount: Int { isSweep ? (photoCount ?? 0) : photos.count }
+    /** Camera 360: the phone recorded only the track (the photos are the 360 camera's). */
+    var isCam360: Bool { kind == "camera360" }
+    /** A ride in the street-ride file layout (sweep.json, items.jsonl, track.jsonl…): a street ride or a 360 ride. */
+    var isRide: Bool { isSweep || isCam360 }
+    var shotCount: Int { isRide ? (photoCount ?? 0) : photos.count }
+    /** Something to send: photos, or the track of a 360 ride. */
+    var sendable: Bool { shotCount > 0 || isCam360 }
 }
 
 func nowMs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
@@ -240,7 +246,7 @@ final class SessionStore: ObservableObject {
     /** The zip of a session (either kind), written to [to] (a temporary place by default), ready to share or upload. */
     func exportZip(_ s: CaptureSession, to: URL? = nil) throws -> ExportedZip {
         let fm = FileManager.default
-        if s.isSweep { return try exportSweep(s, to: to) }
+        if s.isRide { return try exportSweep(s, to: to) }
         let name = fileStem(s) + ".zip"
         let out = to ?? fm.temporaryDirectory.appendingPathComponent(name)
         let manifest = self.manifest(s)
