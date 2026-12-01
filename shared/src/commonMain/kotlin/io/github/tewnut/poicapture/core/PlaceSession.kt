@@ -38,6 +38,8 @@ data class PlacePhoto(
     val iso: Int? = null,
     val roadName: String? = null,
     val ocr: SignHints? = null,              // what the phone read on the photo (Apple Vision), null = not read
+    val gpsStale: Boolean = false,           // taken with the GPS lost: the last fix kept (as Android)
+    val gpsAgeS: Double? = null,             // how old that fix was, seconds
 )
 
 data class PlaceRecord(
@@ -50,6 +52,8 @@ data class PlaceRecord(
     val fields: Map<String, String> = emptyMap(),
     val pinLat: Double? = null,               // set by the contributor on the map
     val pinLon: Double? = null,
+    val taskId: String? = null,               // the Reviewer's site task this place did (SiteTasks, within 25 m)
+    val taskType: String? = null,             // visit | verify_removal
 )
 
 data class PlaceSessionInfo(
@@ -91,6 +95,7 @@ object PlaceSession {
         put("facadeSource", if (p.distanceM != null) (p.distanceSource ?: "measured") else "onFoot")
         put("facadeLat", n(est?.lat)); put("facadeLon", n(est?.lon))
         p.ocr?.let { put("ocr", Json.parseToJsonElement(it.toJson())) }
+        if (p.gpsStale) { put("gpsStale", true); put("gpsAgeS", n(p.gpsAgeS?.let { kotlin.math.round(it * 10) / 10.0 })) }
     }
 
     /** One place (manifest `pois[]`) with its photos in shooting order; the first photo is the cover. */
@@ -106,6 +111,7 @@ object PlaceSession {
         })
         putJsonObject("fields") { r.fields.filterValues { it.isNotBlank() }.forEach { (k, v) -> put(k, v.trim()) } }
         put("status", r.status)
+        r.taskId?.let { put("taskId", it); put("taskType", n(r.taskType)) }
         val mine = photos.filter { it.placeId == r.id }.sortedBy { it.tMs }
         putJsonArray("photos") { mine.forEach { add(JsonPrimitive(it.id)) } }
         put("cover", n(mine.firstOrNull()?.id))

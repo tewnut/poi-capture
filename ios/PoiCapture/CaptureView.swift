@@ -12,6 +12,7 @@ import Shared
 struct CaptureView: View {
     @EnvironmentObject var store: SessionStore
     @EnvironmentObject var location: LocationService
+    @EnvironmentObject var tasks: TaskStore
     @StateObject private var camera = CameraService()
     @State var session: CaptureSession
     let onClose: () -> Void
@@ -32,9 +33,11 @@ struct CaptureView: View {
 
     var body: some View {
         let fresh = location.freshFix
+        // GPS lost after a first fix: photos go on with the last one, marked stale (as Android)
+        let usable = fresh ?? location.lastGoodFix
         ZStack {
             // the volume buttons (and Camera Control) shoot too, as Android's volume keys (iOS 17.2+)
-            CameraPreview(session: camera.session, onShutter: { if location.freshFix != nil && !busy && camera.ready { shoot() } })
+            CameraPreview(session: camera.session, onShutter: { if (location.freshFix ?? location.lastGoodFix) != nil && !busy && camera.ready { shoot() } })
                 .ignoresSafeArea()
             if flash { Color.white.opacity(0.5).ignoresSafeArea() }
 
@@ -44,8 +47,19 @@ struct CaptureView: View {
                         Text(fresh.map { String(format: NSLocalizedString("GPS ±%d m", comment: ""), Int($0.horizontalAccuracy.rounded())) }
                              ?? NSLocalizedString("Waiting for GPS…", comment: ""))
                             .font(.headline).foregroundStyle(.white).shadow(radius: 3)
+                        if fresh == nil, let last = location.lastGoodFix {
+                            Text(String(format: NSLocalizedString("GPS lost: photos use the last position (%d s old)", comment: ""),
+                                        Int(location.now.timeIntervalSince(last.timestamp))))
+                                .font(.subheadline.bold()).padding(8)
+                                .background(Color.red.opacity(0.85), in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
+                        }
                         Text(String(format: NSLocalizedString("Place %d · %d photos", comment: ""), max(session.places.count, 1), currentPhotos))
                             .font(.subheadline).foregroundStyle(.white).shadow(radius: 3)
+                        if let t = nearTask {
+                            Text(String(format: NSLocalizedString("Task here: %@", comment: ""), t.name.isEmpty ? t.why : t.name))
+                                .font(.subheadline.bold()).padding(8)
+                                .background(Color.blue.opacity(0.8), in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(.white)
+                        }
                         if let r = readLine {
                             Text(r.text).font(.subheadline.bold()).padding(8)
                                 .background(r.found ? Color.black.opacity(0.6) : Color.orange, in: RoundedRectangle(cornerRadius: 10))
@@ -67,16 +81,16 @@ struct CaptureView: View {
                     }
                     Spacer()
                     Button { shoot() } label: {
-                        Circle().strokeBorder(.white, lineWidth: 5).background(Circle().fill(.white.opacity(fresh == nil ? 0.3 : 0.9)))
+                        Circle().strokeBorder(.white, lineWidth: 5).background(Circle().fill(.white.opacity(usable == nil ? 0.3 : 0.9)))
                             .frame(width: 78, height: 78)
                     }
-                    .disabled(fresh == nil || busy || !camera.ready)
+                    .disabled(usable == nil || busy || !camera.ready)
                     .accessibilityLabel(Text("Shoot"))
                 }
             }
             .padding(20)
 
-            if camera.ready && fresh == nil { gpsLost }
+            if camera.ready && usable == nil { gpsLost }
             if !camera.ready {
                 Text(camera.failed == nil ? "Opening the camera…" : "Camera can't open").bold().padding(14)
                     .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 12)).foregroundStyle(.white)
@@ -99,6 +113,26 @@ struct CaptureView: View {
     }
 
     private var currentPhotos: Int { session.photos.filter { $0.placeId == placeId }.count }
+
+    /** An open task from the Reviewer within 25 m of here. */
+    private var nearTask: SiteTask? {
+        guard let f = location.freshFix else { return nil }
+        return tasks.nearestOpen(lat: f.coordinate.latitude, lon: f.coordinate.longitude)
+    }
+
+    /**
+     * A place is finished (Next place, End): the open task within 25 m of it is done by it, both linked (place
+     * taskId, task doneBy "<place> in <session>"), as Android's CaptureService does.
+     */
+    private func finishPlace(_ id: String) {
+        guard let i = session.places.firstIndex(where: { $0.id == id }), session.places[i].taskId == nil else { return }
+        let p = session.places[i]
+        guard let lat = p.pinLat ?? p.lat, let lon = p.pinLon ?? p.lon, let t = tasks.nearestOpen(lat: lat, lon: lon) else { return }
+        session.places[i].taskId = t.id
+        session.places[i].taskType = t.type
+        store.save(session)
+        tasks.set(t.id, "done", by: "\(id) in \(session.id)")
+    }
 
     /** "Pin & status…" is about the place being shot, else the last one finished. */
     private var detailsPlace: PlaceRec? {
@@ -137,7 +171,9 @@ struct CaptureView: View {
     }
 
     private func shoot() {
-        guard let fix = location.freshFix, !busy else { return }
+        let stale = location.freshFix == nil
+        guard let fix = location.freshFix ?? location.lastGoodFix, !busy else { return }
+        let ageS = (Date().timeIntervalSince(fix.timestamp) * 10).rounded() / 10
         busy = true
         let o = UIDevice.current.orientation
         let portrait = !(o == .landscapeLeft || o == .landscapeRight)
@@ -154,7 +190,8 @@ struct CaptureView: View {
                                               accuracyM: fix.horizontalAccuracy, fixMs: Int64(fix.timestamp.timeIntervalSince1970 * 1000),
                                               altitudeM: fix.verticalAccuracy > 0 ? fix.altitude : nil, cameraBearing: bearing,
                                               distanceM: shot.distanceM, widthPx: shot.widthPx, heightPx: shot.heightPx, hFovDeg: shot.hFovDeg,
-                                              orientation: shot.orientation, exposureS: shot.exposureS, iso: shot.iso, roadName: nil))
+                                              orientation: shot.orientation, exposureS: shot.exposureS, iso: shot.iso, roadName: nil,
+                                              gpsStale: stale ? true : nil, gpsAgeS: stale ? ageS : nil))
             store.save(session)
             note = nil
             SignReader.read(jpeg: shot.jpeg, widthPx: shot.widthPx, heightPx: shot.heightPx) { lines in
@@ -177,6 +214,7 @@ struct CaptureView: View {
     }
 
     private func donePlace() {
+        if let id = placeId { finishPlace(id) }
         placeId = nil
         note = String(format: NSLocalizedString("Place %d saved", comment: ""), session.places.count)
     }
@@ -192,6 +230,7 @@ struct CaptureView: View {
     }
 
     private func end() {
+        if let id = placeId { finishPlace(id) }
         session.endedMs = nowMs()
         session.name = store.name(for: session, fallback: NSLocalizedString("No street name", comment: ""))
         store.save(session)
@@ -199,6 +238,7 @@ struct CaptureView: View {
     }
 
     private func discard() {
+        tasks.reopenBy(session.id)
         store.delete(session.id)
         onClose()
     }

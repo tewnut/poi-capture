@@ -188,4 +188,22 @@ class IosParityTest {
         val ja = a.toJson().put("engine", "apple-vision")
         assertEquals(ja.toString(), JSONObject(b.toJson()).toString())
     }
+
+    @Test fun siteTasksMatchFieldTasks() {
+        val file = """{"type":"FeatureCollection","schema":"poi-tasks/1","features":[
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[105.85,21.03]},"properties":{"id":"t1","type":"visit","name":"Phở Thìn","why":"w","place":"p_1","session":"s_9"}},
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[105.8502,21.0302]},"properties":{"id":"t2","type":"removal","name":"Old"}},
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[200,21]},"properties":{"id":"bad","type":"visit"}},
+            {"type":"Feature","properties":{"type":"visit"}}]}"""
+        val a = FieldTasks.parse(file)
+        val b = SiteTasks.parse(file)!!
+        assertEquals(a.map { listOf(it.id, it.type, it.name, it.why, it.at.lat, it.at.lon, it.place, it.session, it.state) },
+            b.map { listOf(it.id, it.type, it.name, it.why, it.lat, it.lon, it.place, it.session, it.state) })
+        for ((lat, lon) in listOf(21.0301 to 105.8501, 21.0302 to 105.8502, 21.05 to 105.9)) {
+            assertEquals(FieldTasks.nearestOpen(a, LatLon(lat, lon))?.id, SiteTasks.nearestOpen(b, lat, lon)?.id)
+        }
+        // the stored list has the same fields as Android's tasks.json entries
+        val stored = org.json.JSONArray(SiteTasks.encode(b))
+        assertEquals(FieldTasks.toJson(a[0]).toString(), stored.getJSONObject(0).toString())
+    }
 }

@@ -76,8 +76,18 @@ final class LocationService: NSObject, ObservableObject, CLLocationManagerDelega
     var allowed: Bool { authorization == .authorizedWhenInUse || authorization == .authorizedAlways }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        if let l = locations.last { fix = l; now = Date() }
+        if let l = locations.last {
+            fix = l
+            now = Date()
+            if precise, l.horizontalAccuracy > 0, l.horizontalAccuracy <= Self.GPS_GRADE_M { lastGoodFix = l }
+        }
     }
+
+    /**
+     * The last GPS-grade fix, however old: once a capture has started, a photo taken with the GPS lost keeps it and
+     * says how old it is (gpsStale, gpsAgeS), as on Android.
+     */
+    @Published private(set) var lastGoodFix: CLLocation?
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorization = manager.authorizationStatus

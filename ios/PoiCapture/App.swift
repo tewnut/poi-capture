@@ -16,10 +16,12 @@ struct PoiCaptureApp: App {
     @StateObject private var profile = Profile()
     @StateObject private var location = LocationService()
     @StateObject private var uploader = Uploader()
+    @StateObject private var tasks = TaskStore()
 
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(store).environmentObject(profile).environmentObject(location).environmentObject(uploader)
+                .environmentObject(tasks)
                 .onAppear { uploader.store = store; uploader.kick() }
         }
     }
@@ -165,6 +167,7 @@ enum HomeScreen: Identifiable {
 struct HomeView: View {
     @EnvironmentObject var store: SessionStore
     @EnvironmentObject var uploader: Uploader
+    @EnvironmentObject var tasks: TaskStore
     @State private var screen: HomeScreen?
     @State private var summary: SummaryItem?
     @State private var sharing: URL?
@@ -187,7 +190,12 @@ struct HomeView: View {
                             SessionRow(s: s) { send(s) }
                         }
                         .onDelete { idx in
-                            idx.map { store.sessions[$0].id }.forEach { id in store.delete(id); uploader.forget(id) }
+                            idx.map { store.sessions[$0] }.forEach { s in
+                                // deleted before it was sent: the tasks its Place capture did are to do again
+                                if s.exportedMs == nil && uploader.record(s.id).status != "done" { tasks.reopenBy(s.id) }
+                                store.delete(s.id)
+                                uploader.forget(s.id)
+                            }
                         }
                     }
                 }
@@ -411,6 +419,7 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct SettingsView: View {
     @EnvironmentObject var profile: Profile
     @EnvironmentObject var uploader: Uploader
+    @EnvironmentObject var tasks: TaskStore
     var body: some View {
         Form {
             Section(header: Text("Contributor ID (optional)"), footer: Text("The ID your team gave you, sent with each ride. No email or name is asked.")) {
@@ -425,6 +434,13 @@ struct SettingsView: View {
                         Text(uploader.configured ? (uploader.endpoint ?? "") : NSLocalizedString("Not set up", comment: ""))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
+                }
+            }
+            Section(header: Text("Tasks")) {
+                NavigationLink { TasksView() } label: {
+                    LabeledContent(NSLocalizedString("Tasks", comment: ""),
+                                   value: tasks.tasks.isEmpty ? NSLocalizedString("None", comment: "")
+                                       : String(format: NSLocalizedString("%d to do", comment: ""), tasks.openTasks.count))
                 }
             }
             Section(header: Text("Language")) {

@@ -27,7 +27,10 @@ struct PhotoRecord: Codable, Identifiable {
     var iso: Int?
     var roadName: String?
     /** What Apple Vision read on the photo (nil: not read yet, [] : read, nothing found). */
-    var ocrLines: [OcrLine]?
+    var ocrLines: [OcrLine]? = nil
+    /** Taken with the GPS lost (the last fix kept), and how old that fix was, in seconds. */
+    var gpsStale: Bool? = nil
+    var gpsAgeS: Double? = nil
 }
 
 /** One line of text read on a photo: the text, its height and its box [left, top, right, bottom] in photo pixels. */
@@ -63,6 +66,9 @@ struct PlaceRec: Codable, Identifiable {
     var pinLat: Double?
     var pinLon: Double?
     var note: String?
+    /** The Reviewer's site task this place did (finished within 25 m of it). */
+    var taskId: String?
+    var taskType: String?
 }
 
 struct CaptureSession: Codable, Identifiable {
@@ -215,13 +221,15 @@ final class SessionStore: ObservableObject {
                        distanceM: p.distanceM.map { KotlinDouble(value: $0) }, distanceSource: p.distanceM == nil ? nil : "lidar",
                        widthPx: Int32(p.widthPx), heightPx: Int32(p.heightPx), hFovDeg: p.hFovDeg.map { KotlinDouble(value: $0) },
                        orientation: p.orientation, exposureS: p.exposureS.map { KotlinDouble(value: $0) },
-                       iso: p.iso.map { KotlinInt(value: Int32($0)) }, roadName: p.roadName, ocr: p.hints)
+                       iso: p.iso.map { KotlinInt(value: Int32($0)) }, roadName: p.roadName, ocr: p.hints,
+                       gpsStale: p.gpsStale == true, gpsAgeS: p.gpsAgeS.map { KotlinDouble(value: $0) })
         }
         let places = s.places.map { r in
             PlaceRecord(id: r.id, createdMs: r.createdMs, lat: r.lat.map { KotlinDouble(value: $0) }, lon: r.lon.map { KotlinDouble(value: $0) },
                         accuracyM: r.accuracyM.map { KotlinDouble(value: $0) }, status: r.status,
                         fields: (r.note ?? "").isEmpty ? [:] : ["note": r.note ?? ""],
-                        pinLat: r.pinLat.map { KotlinDouble(value: $0) }, pinLon: r.pinLon.map { KotlinDouble(value: $0) })
+                        pinLat: r.pinLat.map { KotlinDouble(value: $0) }, pinLon: r.pinLon.map { KotlinDouble(value: $0) },
+                        taskId: r.taskId, taskType: r.taskType)
         }
         return PlaceSession.shared.manifest(s: info, photos: photos, places: places, exportedMs: nowMs())
     }
