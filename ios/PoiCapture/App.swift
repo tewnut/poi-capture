@@ -11,6 +11,7 @@ import SwiftUI
 
 @main
 struct PoiCaptureApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = SessionStore()
     @StateObject private var profile = Profile()
     @StateObject private var location = LocationService()

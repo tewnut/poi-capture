@@ -14,8 +14,9 @@ import UIKit
  * - the same metadata keys as Android (shared SweepExport.uploadMetadata), `X-Client` naming the app and the phone;
  * - automatically after a ride ends (on Wi-Fi only, unless the rider asked otherwise), never while recording, with
  *   retries; uploaded = sent, and the ride is removed from the phone once the server holds every byte (an option).
- * iPhone limit: uploads run while the app is open (and for the short time iOS gives an app going to the background);
- * an unfinished upload goes on the next time the app is opened.
+ * The parts go by a background URLSession (PartUploads): they keep going when the app leaves the screen or the phone
+ * locks. Building the zip and joining the parts need the app: a ride whose zip is not built yet starts the next time
+ * the app is open, and the parts sent while it slept are joined when iOS wakes it (or at the next opening).
  */
 final class Uploader: ObservableObject {
     static let defaultURL = "https://poi-uploader.4hum.ai/files/"
@@ -88,6 +89,11 @@ final class Uploader: ObservableObject {
             }
         }
         monitor.start(queue: DispatchQueue(label: "upload.network"))
+        NotificationCenter.default.addObserver(forName: PartUploads.changed, object: nil, queue: .main) { [weak self] _ in self?.kick() }
+        // going to the background: the running pass hands the remaining parts to iOS (partWindow), in the time iOS gives
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.kick()
+        }
     }
 
     var configured: Bool { Cloud.shared.configured(url: url, token: token) }
@@ -134,6 +140,7 @@ final class Uploader: ObservableObject {
 
     /** The session is deleted: forget its upload (what is on the server stays). */
     func forget(_ id: String) {
+        PartUploads.shared.cancel(id)
         records.removeValue(forKey: id)
         if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: "upload.records") }
         try? FileManager.default.removeItem(at: zipURL(id))
@@ -238,7 +245,7 @@ final class Uploader: ObservableObject {
             let permanent = http?.permanent == true || problem != nil
             await MainActor.run {
                 self.save(id) { r in
-                    if http?.code == 404 || http?.code == 409 { r.direct = nil; r.tusUrl = nil }   // the server forgot it: start again
+                    if http?.code == 404 || http?.code == 409 { r.direct = nil; r.tusUrl = nil; PartUploads.shared.cancel(id) }   // the server forgot it: start again
                     r.attempts += 1
                     r.error = msg
                     r.problem = problem
@@ -311,68 +318,59 @@ final class Uploader: ObservableObject {
             let j = d.toJson()
             await MainActor.run { self.save(id) { $0.direct = j; $0.sent = 0 } }
         }
-        // 4 parts at once; each part's ETag is kept as it lands
-        while !state.done {
-            try await checkRecording()
-            let pending = state.pending.map { $0.int32Value }
-            let missing = pending.filter { urls[$0] == nil }
-            if !missing.isEmpty {
-                let ask = Array(missing.prefix(200)).map { KotlinInt(value: $0) }
-                let (code, data) = try await postJson(endpoint, "/\(state.id)/urls", Direct.shared.urlsBody(parts: ask), "direct urls")
-                guard (200...299).contains(code) else { throw HttpError(code: code, what: "direct urls") }
-                for u in Direct.shared.parseUrls(body: String(data: data, encoding: .utf8) ?? "") { urls[u.part] = u.url }
-            }
-            let batch = Array(pending.prefix(4))
-            let snapshot = state
-            let known = urls
-            let results: [(Int32, String?, Int)] = try await withThrowingTaskGroup(of: (Int32, String?, Int).self) { group in
-                for n in batch {
-                    group.addTask {
-                        guard let us = known[n], let u = URL(string: us) else { return (n, nil, 0) }
-                        let data = try self.readPart(zip, offset: snapshot.start(part: n), length: snapshot.length(part: n))
-                        var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 120)
-                        r.httpMethod = "PUT"
-                        do {
-                            let (_, resp) = try await URLSession.shared.upload(for: r, from: data)
-                            let http = resp as? HTTPURLResponse
-                            let code = http?.statusCode ?? 0
-                            let etag = http?.value(forHTTPHeaderField: "ETag")
-                            return (n, (200...299).contains(code) ? etag : nil, code)
-                        } catch {
-                            return (n, nil, -1)
-                        }
-                    }
-                }
-                var out: [(Int32, String?, Int)] = []
-                for try await r in group { out.append(r) }
-                return out
-            }
-            var failures = 0
-            for (n, etag, code) in results {
-                if let e = etag, !e.isEmpty {
-                    state = state.withEtag(part: n, etag: e)
-                } else {
-                    if code == 404 { throw HttpError(code: 404, what: "part") }       // R2 forgot the upload: start again
-                    if code == 403 { urls[n] = nil }                                  // the URL expired: ask again
-                    failures += 1
-                }
+        // the parts go by the background session (PartUploads): 4 at a time on screen; once the app is in the
+        // background as many as there is room for, so iOS can send them all while the app sleeps
+        let bg = PartUploads.shared
+        var tries: [Int32: Int] = [:]
+        while true {
+            for (n, r) in bg.take(id, state.id) {
+                if let e = r.etag { state = state.withEtag(part: n, etag: e); tries[n] = nil; continue }
+                if r.code == 404 { bg.cancel(id); throw HttpError(code: 404, what: "part") }   // R2 forgot the upload: start again
+                if r.code == 403 { urls[n] = nil }                                             // the URL expired: ask again
+                tries[n, default: 0] += 1
+                if tries[n, default: 0] > 4 { throw HttpError(code: r.code, what: "part") }
             }
             let j = state.toJson()
             let sent = state.sent
             await MainActor.run { self.save(id) { $0.direct = j; $0.sent = sent } }
-            if failures == batch.count {
-                partFailures += 1
-                if partFailures > 4 { partFailures = 0; throw HttpError(code: results.first?.2 ?? 0, what: "part") }
-            } else {
-                partFailures = 0
+            if state.done { break }
+            try await checkRecording()
+            let flying = bg.inFlight(id, state.id)
+            let pending = state.pending.map { $0.int32Value }.filter { !flying.contains($0) }
+            let partSize = state.partSize
+            let window = await MainActor.run { self.partWindow(partSize: partSize) }
+            let next = Array(pending.prefix(max(0, window - flying.count)))
+            let missing = next.filter { urls[$0] == nil }
+            if !missing.isEmpty {
+                let ask = Array(pending.filter { urls[$0] == nil }.prefix(200)).map { KotlinInt(value: $0) }
+                let (code, data) = try await postJson(endpoint, "/\(state.id)/urls", Direct.shared.urlsBody(parts: ask), "direct urls")
+                guard (200...299).contains(code) else { throw HttpError(code: code, what: "direct urls") }
+                for u in Direct.shared.parseUrls(body: String(data: data, encoding: .utf8) ?? "") { urls[u.part] = u.url }
             }
+            for n in next {
+                guard let us = urls[n], let u = URL(string: us) else { continue }
+                let data = try readPart(zip, offset: state.start(part: n), length: state.length(part: n))
+                try bg.send(id, state.id, part: n, url: u, data: data)
+            }
+            // look again in a moment (a part landing also posts PartUploads.changed, which kicks a new pass)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
         }
         let (code, _) = try await postJson(endpoint, "/\(state.id)/complete", state.completeBody(), "direct complete")
         guard (200...299).contains(code) else { throw HttpError(code: code, what: "direct complete") }
         return state.location
     }
 
-    private var partFailures = 0
+    /**
+     * How many parts may be on their way at once: 4 while the app is on screen; in the background as many as free
+     * space allows (each part is a file until it is sent), so iOS goes on without the app.
+     */
+    private func partWindow(partSize: Int64) -> Int {
+        guard UIApplication.shared.applicationState == .background else { return 4 }
+        let room = try? FileManager.default.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        let free = room?.volumeAvailableCapacityForImportantUsage ?? 0
+        let fit = partSize > 0 ? Int(max(0, free - (256 << 20)) / partSize) : 4
+        return min(200, max(4, fit))
+    }
 
     /** A tus 1.0 upload (POST, then PATCH in 8 MiB chunks), resumed from the server's offset. */
     private func tus(_ id: String, endpoint: String, zip: URL, size: Int64, metadata: [String: String]) async throws -> String {
