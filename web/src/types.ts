@@ -54,7 +54,10 @@ export type Place = {
    *  lane (over the road: 1 = rightmost); post = the id of the pole / gantry it shares with other signs of the ride,
    *  order = its place on it (1 = top; on a gantry the leftmost board). See signPosts.ts. */
   sign?: { code?: string; group?: string; facingDeg?: number | null; side?: string; lane?: number | null
-    post?: string | null; order?: number | null }
+    post?: string | null; order?: number | null
+    /** Its box on each photo of the folder (newer processing, signbox.py): the phone detector's box matched to the
+     *  reader's sighting, or null (the reviewer draws it). file = the photo's name in the place folder. */
+    boxes?: SignBoxSeen[] }
   /** An address: the place (shop) whose house number it is, when there is one. */
   placeRef?: string | null
   /** An address, optional (newer processing): where the number was read (plate | sign | painted | other), the old
@@ -118,6 +121,8 @@ export type Dataset = {
   id: string                       // session id (+ "-raw" for a raw zip)
   source: 'result' | 'raw'
   importedAt: string
+  /** When the processing wrote the result this dataset was imported from (result.json generatedAt). */
+  resultAt?: string | null
   session: { id: string; name?: string; kind?: 'sweep' | 'poi' | 'indoor'; holding?: string | null; startedAt?: string; street?: string | null; target?: Target }
   track: [number, number][]
   /** [photo index, lat, lon, camera bearing, level (indoor walks only)] */
@@ -137,6 +142,15 @@ export type Dataset = {
   files: string[]                                     // paths of the stored photos
 }
 
+/** A box on a photo as fractions of the upright photo: [left, top, right, bottom]. */
+export type Box = [number, number, number, number]
+/** A sign's box on one photo, as the processing gave it (Place.sign.boxes). */
+export type SignBoxSeen = { photoId?: string; sweepIndex?: number | null; file: string; box: Box | null; from?: string | null }
+/** The reviewer's word on a sign's box on one photo: kept, moved, drawn (none was given), or no sign there. */
+export type SignBoxState = 'ok' | 'moved' | 'added' | 'deleted'
+/** Why a sign was rejected: not a traffic sign at all, the same sign as another entry, or something else. */
+export type RejectReason = 'not_a_sign' | 'duplicate' | 'other'
+
 export type Decision = 'todo' | 'confirmed' | 'rejected' | 'visit'
 export type PinSource = 'algorithm' | 'contributor' | 'agent' | 'manual'
 
@@ -148,6 +162,11 @@ export type Review = {
   pin?: LatLon & { source: PinSource }
   comment?: string
   photos?: PhotoEdits
+  /** A sign: the reviewer's boxes, by the photo's stored path (training labels, trainingset.ts). */
+  signBoxes?: Record<string, { box: Box | null; state: SignBoxState }>
+  /** A sign: the photos (stored paths) on which the reviewer says every traffic sign is boxed. */
+  complete?: string[]
+  rejectReason?: RejectReason
   reviewer?: string
   at?: string
 }

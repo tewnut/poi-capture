@@ -615,3 +615,35 @@ export async function putReviewPackage(cfg: CloudConfig, sessionId: string, zip:
   })
   return reviewAnswer(r, checkin ? 'check in' : 'save')
 }
+
+// ---- sending a file (tus creation + PATCH; the reviewer's training data, server/README.md "training-set")
+
+export const TRAINING_SET = 'training-set'
+
+/** tus Upload-Metadata: "key base64(UTF-8 value)" pairs, empty values left out. */
+export function tusMetadata(meta: Record<string, string | number | null | undefined>): string {
+  const b64 = (s: string) => { let bin = ''; for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b); return btoa(bin) }
+  return Object.entries(meta).filter(([, v]) => v != null && String(v) !== '').map(([k, v]) => `${k} ${b64(String(v))}`).join(',')
+}
+
+/** Send [bytes] as a new upload (tus creation, then PATCH in 8 MiB parts); returns its id at the endpoint. */
+export async function uploadBytes(cfg: CloudConfig, bytes: Uint8Array, meta: Record<string, string | number | null | undefined>,
+  onProgress?: (sent: number, total: number) => void, f: typeof fetch = fetch): Promise<string> {
+  const h = { ...headers(cfg), 'Tus-Resumable': '1.0.0' }
+  const r = await f(base(cfg), { method: 'POST', headers: { ...h, 'Upload-Length': String(bytes.length), 'Upload-Metadata': tusMetadata(meta) } })
+  await check(r, 'upload')
+  const loc = r.headers.get('Location')
+  if (!loc) throw new Error('upload: the server gave no Location')
+  const url = new URL(loc, base(cfg)).toString()
+  const PART = 8 << 20
+  let at = 0
+  while (at < bytes.length) {
+    const part = bytes.subarray(at, Math.min(bytes.length, at + PART))
+    const p = await f(url, { method: 'PATCH', headers: { ...h, 'Upload-Offset': String(at), 'Content-Type': 'application/offset+octet-stream' },
+      body: part })
+    await check(p, 'upload')
+    at = Number(p.headers.get('Upload-Offset') ?? at + part.length)
+    onProgress?.(at, bytes.length)
+  }
+  return url.replace(/\/+$/, '').split('/').pop() || ''
+}

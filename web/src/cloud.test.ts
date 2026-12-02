@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CLOUD_URL, loadCloud, saveCloud, downloadItem, endpoint, fetchIndex, importState, parseIndex, processedItems, INDEX_SCHEMA, type CloudItem,
   serverRoot, setupLink, me, listTokens, issueToken, revokeToken, deleteUpload, CloudError, loadAdminToken, saveAdminToken,
-  adminTokens, updateToken, parseScopes, roleOf, SCOPES, PRESETS, decodePolyline, parseSeen, twoClients, browserSummary, clientName, listReviews, listProcessing, reviewHistory, restoreReview } from './cloud'
+  adminTokens, updateToken, parseScopes, roleOf, SCOPES, PRESETS, decodePolyline, parseSeen, twoClients, browserSummary, clientName, listReviews, listProcessing, reviewHistory, restoreReview, uploadBytes, tusMetadata } from './cloud'
 
 const index = {
   schema: INDEX_SCHEMA,
@@ -438,3 +438,32 @@ describe('review lifecycle', () => {
     expect(calls[1][1]).toMatchObject({ method: 'POST', body: '{"version":"v1-abcd1234"}' })
   })
 })
+
+describe('sending a training set', () => {
+  it('metadata is base64 of UTF-8, empty values left out', () => {
+    const m = tusMetadata({ type: 'training-set', name: 'Đường Lê Lợi', target: null, images: 3 })
+    expect(m.split(',').map((x) => x.split(' ')[0])).toEqual(['type', 'name', 'images'])
+    const v = m.split(',')[1].split(' ')[1]
+    expect(new TextDecoder().decode(Uint8Array.from(atob(v), (c) => c.charCodeAt(0)))).toBe('Đường Lê Lợi')
+  })
+
+  it('creates the upload, then sends it in parts at the offsets the server gives', async () => {
+    const calls: { method: string; url: string; offset?: string; size?: number }[] = []
+    const fake = (async (url: string, init: any) => {
+      const h = init.headers
+      if (init.method === 'POST') {
+        calls.push({ method: 'POST', url })
+        return new Response(null, { status: 201, headers: { Location: '/files/abc123' } })
+      }
+      calls.push({ method: init.method, url, offset: h['Upload-Offset'], size: init.body.length })
+      return new Response(null, { status: 204, headers: { 'Upload-Offset': String(Number(h['Upload-Offset']) + init.body.length) } })
+    }) as unknown as typeof fetch
+    const bytes = new Uint8Array((8 << 20) + 10)
+    const id = await uploadBytes({ url: 'https://h.example/files/', token: 'pct_x' }, bytes, { type: 'training-set' }, undefined, fake)
+    expect(id).toBe('abc123')
+    expect(calls.map((c) => [c.method, c.offset ?? null, c.size ?? null])).toEqual([
+      ['POST', null, null], ['PATCH', '0', 8 << 20], ['PATCH', String(8 << 20), 10]])
+    expect(calls[1].url).toBe('https://h.example/files/abc123')
+  })
+})
+

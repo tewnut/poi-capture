@@ -7,7 +7,7 @@
 import { computed, ref, watch } from 'vue'
 import { t, relTime } from '../i18n'
 import { state } from '../store'
-import { conn, connected, canRelease, checkOut, saveToServer, giveUp, forceRelease, discardMine, restoreVersion, decideConflict } from '../connection'
+import { conn, connected, canRelease, checkOut, saveToServer, giveUp, forceRelease, discardMine, restoreVersion, decideConflict, uploadTrainingSet } from '../connection'
 import type { Conflict } from '../merge'
 import type { Review, RemovalReview } from '../types'
 import { CheckedOut, reviewHistory, type ReviewEvent } from '../cloud'
@@ -75,7 +75,9 @@ const goTo = (c: Conflict) => { if (c.kind === 'place') state.place = c.key }
 
 const discard = () => { if (window.confirm(t('discardConfirm'))) run(() => discardMine(props.ds)) }
 const save = () => run(() => saveToServer(props.ds, false))
-const checkin = () => run(() => saveToServer(props.ds, true))
+// checked in: the sign boxes go to the training data (in the background; its line says how it went)
+const checkin = () => run(async () => { await saveToServer(props.ds, true); uploadTrainingSet(props.ds) })
+const training = computed(() => conn.training[props.ds.id])
 const drop = () => { confirmGiveUp.value = false; run(() => giveUp(props.ds)) }
 const release = () => { if (window.confirm(t('releaseConfirm', { name: other.value?.by.name || '' }))) run(() => forceRelease(props.ds.id)) }
 
@@ -105,6 +107,9 @@ function restore(e: ReviewEvent) {
 
 <template>
   <div v-if="connected && ds.source === 'result'" :class="['reviewbar', mine ? 'mine' : lost ? 'lost' : other ? 'other' : 'free']">
+    <div v-if="training" :class="['small', 'training', training.state]">
+      {{ training.state === 'sending' ? t('trainingUploading', { n: training.n }) : training.state === 'sent' ? t('trainingUploaded', { n: training.n }) : t('trainingFailed', { e: training.error || '' }) }}
+    </div>
     <template v-if="mine">
       <div class="small"><b>{{ t('checkedOutYou') }}</b>
         <span class="muted"> · {{ dirty ? t('unsaved') : info?.saved ? t('savedWhen', { when: relTime(info.saved.at) }) : t('notSavedYet') }}</span></div>

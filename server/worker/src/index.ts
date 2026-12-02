@@ -604,8 +604,12 @@ function seenInput(req: Request): SeenInput {
 
 const has = (p: Principal, sc: Scope) => p.admin || p.scopes.includes(sc)
 const canRead = (p: Principal) => has(p, 'read') || has(p, 'process')
-/** May this token create (and so HEAD / PATCH) an upload of this type? */
-const canWrite = (p: Principal, type: string | undefined) => (type === 'processed-result' ? has(p, 'process') : has(p, 'upload'))
+/**
+ * May this token create (and so HEAD / PATCH) an upload of this type? processed-result: the agent; training-set (the
+ * reviewer's sign boxes, sent at check-in): whoever may review (read) or process; anything else: a phone (upload).
+ */
+const canWrite = (p: Principal, type: string | undefined) =>
+  type === 'processed-result' ? has(p, 'process') : type === 'training-set' ? canRead(p) : has(p, 'upload')
 /** PATCH / HEAD of an existing upload. */
 const canWriteState = (p: Principal, s: UploadState) => canWrite(p, s.metadata.type)
 const me = (p: Principal) => ({ id: p.id, name: p.name, scopes: p.scopes, admin: p.admin, role: roleOf(p.scopes, p.admin) })

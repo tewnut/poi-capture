@@ -277,6 +277,13 @@ photos): fix those in places.json, then build. `--dry-run` prints without writin
 
 ## 3. Build the place folders
 
+**Sign boxes (training labels)**: a sign's folder keeps every photo it was seen on (not only the best ones), and its
+place.json / result.json `sign.boxes` lists its box on each of them: `{photoId, sweepIndex, file, box, from}`, `box` =
+[x0, y0, x1, y1] (fractions of the upright photo) from the phone's detector box at the sighting's x (signbox.py), or
+null. The reviewer checks, moves or draws them in the Reviewer; at check-in the Reviewer uploads them as a
+`training-set` (ml/signs/fetch_dataset.py builds the training data). Give each sign's sightings on every photo it is
+on, as usual: a photo without a sighting gets no box.
+
 **Say which model read the photos**: pass `--model <id>` (your own model id, e.g. `claude-opus-5-5`) to build.py,
 build_place.py and result.py, or set `POI_AGENT_MODEL`. It goes to result.json `processing.model`, each place.json
 `readBy`, and the processed result's upload metadata `model`, so results of different models can be compared. Later

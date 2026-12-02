@@ -72,6 +72,7 @@ import indoor
 import mapview
 import result
 from paths import arg_path, folder_no, layer_of, place_folders
+from signbox import BOX_PAD, match_hint, sign_boxes, sign_shape, upright_aspect
 
 FIELDS = ('name', 'phone', 'houseNumber', 'street', 'openingHours', 'website', 'signText', 'other', 'level', 'unit')
 INDOOR_FACADE_M = 6.0   # indoors a shopfront is a corridor's width away, not a street's
@@ -238,23 +239,6 @@ MAX_SNAP_M = 6.0                # a lateral move larger than this is flagged, no
 # the phone detector's boxes are wider than the sign by ~12 px of a 3264 px photo (~2 px of its 640 px input),
 # measured on the first signs ride (Dong Van Cong, 24 Nov 2026): 6-14 px on 6 signs; with it taken off, the widths
 # of 21 signs on two photos and the GPS distance between them give a median real width of 0.71 m (0.83 without)
-BOX_PAD = 0.0035                # of the photo width; places.json "signBoxPad" overrides
-
-
-def sign_shape(code):
-    """circle | triangle | octagon | None (rectangle or unknown) from a QCVN 41 code."""
-    c = (code or '').strip().upper()
-    m = re.match(r'(DP|P|W|R|I|S)\.?(\d+)', c)
-    if not m:
-        return None
-    letter, num = m.group(1), int(m.group(2))
-    if letter in ('P', 'DP'):
-        return 'circle'
-    if letter == 'W':
-        return 'triangle' if num < 245 else None   # W.245+ are rectangles (go slow, chevrons, ...)
-    if letter == 'R':
-        return 'octagon' if num == 122 else 'circle' if num < 400 else None
-    return None
 
 
 def sign_width_m(sign, spec=None):
@@ -270,16 +254,6 @@ def sign_width_m(sign, spec=None):
     return base * float(k)
 
 
-def upright_aspect(photo):
-    """Height / width of the upright photo."""
-    w, h = photo.get('width') or 0, photo.get('height') or 0
-    if not w or not h:
-        return 9 / 16
-    if photo.get('orientation') == 'portrait' and w > h or photo.get('orientation') == 'landscape' and h > w:
-        w, h = h, w
-    return h / w
-
-
 def sighting_width(s, photo, sign, pad=BOX_PAD):
     """(w, source): the sign's width in the photo as a fraction of the photo width. The sighting's own "w" (or "h",
     its height as a fraction of the photo height, when the sign is cut at the side) as measured by the reader, else
@@ -291,21 +265,8 @@ def sighting_width(s, photo, sign, pad=BOX_PAD):
     if s.get('h'):
         hw = float(s['h']) * upright_aspect(photo)        # in photo widths
         return (hw / (math.sqrt(3) / 2) if shape == 'triangle' else hw), 'read (height)'
-    best = None
-    for hnt in photo.get('signHints') or []:
-        if hnt.get('w') is None or hnt.get('x') is None:
-            continue
-        if hnt.get('h'):   # a box of another shape (a lane board, two signs on one pole) gives no range
-            ratio = hnt['w'] / (hnt['h'] * upright_aspect(photo))
-            if not (0.75 <= ratio <= 1.45 if shape else True):
-                continue
-        dx = abs(hnt['x'] - s['x'])
-        if dx > max(0.02, 0.6 * hnt['w']):
-            continue
-        key = (0 if (hnt.get('code') or '') == (sign.get('code') or '') else 1, dx)
-        if best is None or key < best[0]:
-            best = (key, hnt)
-    return (max(0.5 * best[1]['w'], best[1]['w'] - pad), 'phone box') if best else None
+    h = match_hint(s, photo, sign)    # a box of another shape (a lane board, two signs on one pole) gives no range
+    return (max(0.5 * h['w'], h['w'] - pad), 'phone box') if h else None
 
 
 def sign_depth(width_m, w, photo):
@@ -1238,6 +1199,8 @@ def build(work, out, best_n=2, keep_all=False, door_folder=None, model=None):
         os.makedirs(d)
         # only the best photos go in the folder (cover first); the others are listed, or kept in more/ (--keep-all)
         keep, how_chosen = choose(pl, photos, best_n)
+        if layer == 'sign':
+            keep = keep + sorted({s['photo'] for s in pl.get('sightings') or [] if s.get('photo') is not None} - set(keep))
         files, others = [], []
         for k, i in enumerate(keep):
             p = photos[i]
@@ -1256,6 +1219,7 @@ def build(work, out, best_n=2, keep_all=False, door_folder=None, model=None):
                 shutil.copy2(p['file'], os.path.join(d, fn))
             others.append({'id': p['id'], 'sweepIndex': i, 'file': fn})
         cover = photos[pl['cover']]
+        in_folder = {f['sweepIndex']: f['file'] for f in files}
         old_dir = os.path.basename(d)
         old = previous.get(old_dir)
         if not old or old[0] != pl['name']:   # renumbered: find it by name
@@ -1283,7 +1247,9 @@ def build(work, out, best_n=2, keep_all=False, door_folder=None, model=None):
             extra = {'sign': {'code': pl.get('code'), 'group': pl.get('group'),
                               'facingDeg': None if tb is None else round(tb % 360, 1), 'side': pl.get('side'),
                               **({'lane': pl['lane']} if pl.get('lane') is not None else {}),
-                              **({'post': pl['post'], 'order': pl['order']} if pl.get('post') else {})}}
+                              **({'post': pl['post'], 'order': pl['order']} if pl.get('post') else {}),
+                              # its box on each photo of the folder (the phone's, or null: the reviewer draws it)
+                              'boxes': sign_boxes(pl, photos, in_folder)}}
         elif layer == 'place' and shop_nums.get(result.ref_key(pl['name'])):
             extra = {'addressNumbers': shop_nums[result.ref_key(pl['name'])]}
         if in_door and layer == 'place':

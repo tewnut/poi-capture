@@ -16,6 +16,12 @@ Stage 3 of the pipeline (docs/pipeline.md): confirm what the agentic processing 
   capture, removals to confirm; export as GeoJSON). Review a place: photos (full screen, or open in a new tab), every
   field read from them (with the photo it came from), the positions as chips (Algo or contributor, Agent, your
   Pin, Google for checking only), then Confirm, Needs a visit or Reject.
+- **Traffic signs as training data** (ml/signs plan "reviewer decisions as labels"): a sign shows its box on each
+  photo it was seen on (the phone detector's). Keep it, move it, draw it, or say "No sign here"; tick a photo when
+  every traffic sign on it is boxed; a rejected sign takes a reason (not a sign, duplicate, other). At **check-in** the
+  ticked photos and their boxes are sent to the server as a `training-set` upload (a line under the review bar says
+  how it went); `ml/signs/fetch_dataset.py` turns them into training data. Only the processing's (blurred) photos,
+  never added or cropped ones. Delete ride removes them too.
 - **Settings** (⚙ at the top): your reviewer name and the language (English / Tiếng Việt).
 - **Google** (decided 2026-11-15, docs/pipeline.md): fields the photos lack are filled from Google and marked; a field
   that matches or differs from Google is labelled on the review screen only. Labels never reach the published data;

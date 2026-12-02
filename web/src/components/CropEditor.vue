@@ -1,15 +1,16 @@
 <script setup lang="ts">
-// Crop a photo: drag on the photo to draw the frame, drag inside it to move it, drag a corner to resize.
+// Crop a photo (or, mode "box", draw a traffic sign's box): drag on the photo to draw the frame, drag inside it to
+// move it, drag a corner to resize.
 // Pointer events, so a mouse, a pen and a finger work alike; a second finger is ignored while one drags.
 import { ref } from 'vue'
 import { t } from '../i18n'
 import type { CropRect } from '../types'
 
-const props = defineProps<{ url: string; rect?: CropRect | null }>()
+const props = defineProps<{ url: string; rect?: CropRect | null; mode?: 'crop' | 'box' }>()
 const emit = defineEmits<{ save: [rect: CropRect | null]; cancel: [] }>()
 
 const box = ref<HTMLElement>()
-const r = ref<CropRect>(props.rect ? [...props.rect] as CropRect : [0.1, 0.1, 0.8, 0.8])
+const r = ref<CropRect>(props.rect ? [...props.rect] as CropRect : props.mode === 'box' ? [0.45, 0.4, 0.08, 0.12] : [0.1, 0.1, 0.8, 0.8])
 let drag: null | { mode: 'draw' | 'move'; x0: number; y0: number; r0: CropRect; id: number } = null
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
@@ -44,7 +45,8 @@ function move(e: PointerEvent) {
 }
 function up(e: PointerEvent) {
   if (!drag || e.pointerId !== drag.id) return
-  if ( (r.value[2] < 0.03 || r.value[3] < 0.03)) r.value = drag.r0   // a click, not a frame
+  const min = props.mode === 'box' ? 0.005 : 0.03                        // a sign far away is small
+  if (r.value[2] < min || r.value[3] < min) r.value = drag.r0           // a click, not a frame
   drag = null
 }
 const pct = (v: number) => `${(v * 100).toFixed(3)}%`
@@ -64,11 +66,11 @@ const pct = (v: number) => `${(v * 100).toFixed(3)}%`
       </div>
     </div>
     <div class="bar">
-      <span class="muted">{{ t('cropHint') }}</span>
+      <span class="muted">{{ t(mode === 'box' ? 'boxHint' : 'cropHint') }}</span>
       <span>
-        <button v-if="rect" class="whole" @click="emit('save', null)">{{ t('cropWhole') }}</button>
+        <button v-if="rect && mode !== 'box'" class="whole" @click="emit('save', null)">{{ t('cropWhole') }}</button>
         <button @click="emit('cancel')">{{ t('cancel') }}</button>
-        <button class="primary" @click="emit('save', r.map((v) => +v.toFixed(4)) as CropRect)">{{ t('cropSave') }}</button>
+        <button class="primary" @click="emit('save', r.map((v) => +v.toFixed(4)) as CropRect)">{{ t(mode === 'box' ? 'boxSave' : 'cropSave') }}</button>
       </span>
     </div>
   </div>

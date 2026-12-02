@@ -5,7 +5,8 @@
 //   GET <BASE_PATH>/index.json[?type=...]            what is stored: id, size, offset, complete, createdAt, metadata
 //
 // The phone uploads raw sessions (metadata type=raw-session), the agent pulls them and pushes the processed zip back
-// (type=processed-result), the reviewer's browser lists and pulls those. See README.md.
+// (type=processed-result), the reviewer's browser lists and pulls those and, at check-in, sends its sign boxes
+// (type=training-set). This server has one token, no scopes: whoever holds it may do all of that. See README.md.
 import http from 'node:http'
 import crypto from 'node:crypto'
 import path from 'node:path'

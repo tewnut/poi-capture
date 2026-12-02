@@ -168,6 +168,8 @@ class PostsInTheBuild(unittest.TestCase):
         res = read(os.path.join(self.out, 'result.json'))
         by = {p['name']: p for p in res['places']}
         top, low, own = by['Cấm xe máy'], by['Tốc độ tối đa cho phép'], by['Cấm dừng xe và đỗ xe']
+        self.assertEqual([b['photoId'] for b in top['sign'].pop('boxes')], ['p2', 'p4'])   # signbox.py
+        own['sign'].pop('boxes', None)
         self.assertEqual(top['sign'], {'code': 'P.104', 'group': 'prohibitory', 'facingDeg': 0, 'side': 'right',
                                        'post': 'p1', 'order': 1})
         self.assertEqual((low['sign']['post'], low['sign']['order']), ('p1', 2))

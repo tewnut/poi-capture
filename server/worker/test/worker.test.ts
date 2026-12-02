@@ -354,6 +354,10 @@ describe('permissions (scopes)', () => {
     expect((await SELF.fetch(rawUrl, { headers: T(agent.secret) })).status).toBe(200)
     expect((await createAs(agent.secret, 'processed-result')).status).toBe(201)
     expect((await createAs(agent.secret, 'raw-session')).status).toBe(403)
+    // training sets (the reviewer's sign boxes at check-in): reviewers and agents, not phones
+    expect((await createAs(reader.secret, 'training-set')).status).toBe(201)
+    expect((await createAs(agent.secret, 'training-set')).status).toBe(201)
+    expect((await createAs(phone.secret, 'training-set')).status).toBe(403)
     // delete: anyone's finished upload; without it, not even a finished own one
     expect((await SELF.fetch(rawUrl, { method: 'DELETE', headers: T(phone.secret) })).status).toBe(400)
     expect((await SELF.fetch(rawUrl, { method: 'DELETE', headers: T(cleaner.secret) })).status).toBe(204)

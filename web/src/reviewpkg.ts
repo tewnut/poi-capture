@@ -16,6 +16,8 @@ export type ReviewDoc = {
   removals: Record<string, RemovalReview>  // task index → decision
   /** The exports and publishes of the reviewed places (sessionList.ts isExported); missing in older packages. */
   exports?: ExportRecord[]
+  /** The processed result the review is of (its result.json generatedAt); missing in older packages. */
+  result?: { generatedAt: string | null }
 }
 
 /** This session's reviews and removals out of the app's maps (keyed `${ds}|...`). */

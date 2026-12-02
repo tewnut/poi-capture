@@ -5,11 +5,14 @@
 // into this browser (IndexedDB, store.ts) the first time it is opened or when the server has a newer one.
 import { computed, reactive } from 'vue'
 import {
+  uploadBytes, TRAINING_SET,
   loadCloud, saveCloud, me, fetchIndex, downloadItem, endpoint, CloudError,
   listReviews, listProcessing, releaseProcessing, type ProcessingInfo, checkout, releaseCheckout, getReview, putReviewPackage, CheckedOut,
   deleteUpload,
   type CloudConfig, type CloudItem, type Me, type ReviewInfo, restoreReview } from './cloud'
 import { build, parse, collect, reviewFiles, progress, REVIEW_SCHEMA } from './reviewpkg'
+import { signLabels, hasTrainingData } from './trainingset'
+import { zipSync, strToU8 } from 'fflate'
 import type { Dataset } from './types'
 import { importFiles } from './importer'
 import { state, add, remove, setReviewer, applyReview, photoBlob, putPhoto, saveReviews, setSynced, setBase, replaceSet, addExports } from './store'
@@ -36,6 +39,8 @@ export const conn = reactive({
   /** raw rides an agent is processing, by session id (an older server without /processing: none) */
   processing: {} as Record<string, ProcessingInfo>,
   reviewBusy: '' as string,            // the session whose review is being checked out / saved / checked in
+  /** The training data sent at check-in (trainingset.ts): what it is doing, per session id. */
+  training: {} as Record<string, { state: 'sending' | 'sent' | 'failed'; n: number; error?: string }>,
 })
 
 /** The sessions this reviewer holds: the only ones the store lets change (store.ts state.editable). */
@@ -211,7 +216,7 @@ export async function saveToServer(d: Dataset, checkin: boolean, f: typeof fetch
     }
     const savedAt = new Date().toISOString()
     const zip = build({ schema: REVIEW_SCHEMA, sessionId: d.id, reviewer: state.reviewer, savedAt, reviews, removals,
-      exports: state.exports[d.id] ?? [] }, files)
+      exports: state.exports[d.id] ?? [], result: { generatedAt: d.resultAt ?? null } }, files)
     let info: ReviewInfo
     try {
       info = await putReviewPackage(conn.cfg, d.id, zip, progress(d, reviews, removals), checkin, f)
@@ -335,3 +340,35 @@ export async function deleteRide(sessionId: string, f: typeof fetch = fetch): Pr
   await refresh(f)
   return { deleted, left: ups.length - deleted, error }
 }
+
+/**
+ * After a check-in: the session's traffic-sign boxes as the reviewer left them, with their photos, sent to the server
+ * as a "training-set" upload (ml/signs/fetch_dataset.py turns them into training data). Only sessions with a complete
+ * photo; a later check-in sends a newer set (the newest of a session is the one used). Errors are shown, never thrown:
+ * the review itself is saved already.
+ */
+export async function uploadTrainingSet(d: Dataset, f: typeof fetch = fetch) {
+  const labels = signLabels(d, collect(d.id, state.reviews, state.removals).reviews, state.reviewer, new Date().toISOString())
+  if (!hasTrainingData(labels)) return
+  const images = labels.images.filter((i) => i.complete)
+  conn.training[d.id] = { state: 'sending', n: images.length }
+  try {
+    const z: Record<string, Uint8Array | [Uint8Array, { level: 0 | 6 }]> = {
+      'labels.json': [strToU8(JSON.stringify({ ...labels, images })), { level: 6 }] }
+    for (const img of images) {
+      const b = await photoBlob(d.id, img.file)
+      if (b) z['images/' + img.file] = new Uint8Array(await b.arrayBuffer())
+    }
+    const zip = zipSync(z, { level: 0 })
+    await uploadBytes(conn.cfg, zip, {
+      filename: `training-signs_${d.id}.zip`, filetype: 'application/zip', type: TRAINING_SET, sessionId: d.id,
+      name: d.session.name || d.id, kind: d.session.kind || 'sweep', target: d.session.target || null,
+      resultAt: d.resultAt || null, images: images.length, boxes: images.reduce((n, i) => n + i.boxes.length, 0),
+      createdAt: new Date().toISOString(),
+    }, undefined, f)
+    conn.training[d.id] = { state: 'sent', n: images.length }
+  } catch (e: any) {
+    conn.training[d.id] = { state: 'failed', n: images.length, error: e?.message || String(e) }
+  }
+}
+

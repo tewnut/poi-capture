@@ -97,7 +97,8 @@ function fromResult(r: any, files: Map<string, Blob>): Imported {
   const kept = keepImages(files, wanted)
   return {
     dataset: {
-      id: r.session.id, source: 'result', importedAt: new Date().toISOString(), session: { ...r.session, target: targetOf(r.session.target) },
+      id: r.session.id, source: 'result', importedAt: new Date().toISOString(), resultAt: typeof r.generatedAt === 'string' ? r.generatedAt : null,
+      session: { ...r.session, target: targetOf(r.session.target) },
       track: r.track || [], shots: r.shots || [], places, tasks, files: [...kept.keys()],
       // indoor walks (docs/indoor.md)
       ...(indoor ? { building: r.building || null, levels: r.levels || [], trackLevels: r.trackLevels || [],

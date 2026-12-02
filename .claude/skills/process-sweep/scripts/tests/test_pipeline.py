@@ -378,6 +378,8 @@ class Targets(unittest.TestCase):
         self.assertEqual(b['fields']['other']['value'], 'Hẻm 12')
         s = by['Cấm đỗ xe']
         self.assertEqual((s['layer'], s['category']), ('sign', 'traffic_sign'))
+        boxes = s['sign'].pop('boxes')     # one per sighting photo (signbox.py; test_signbox.py)
+        self.assertTrue(boxes and all(set(b) >= {'photoId', 'file', 'box'} for b in boxes))
         self.assertEqual(s['sign'], {'code': 'P.131a', 'group': 'prohibitory', 'facingDeg': 0, 'side': 'right'})
         self.assertEqual(s['fields']['signCode']['value'], 'P.131a')
         self.assertEqual(s['fields']['other']['value'], '6h-9h')

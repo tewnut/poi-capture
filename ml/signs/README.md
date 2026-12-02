@@ -206,6 +206,29 @@ Training choices (exps/signs_nano.py): 640x640 input (signs are small: median bo
 width), mosaic on, mixup off, **horizontal flip off** (a flip turns "no left turn" into "no right
 turn"), 80 epochs (10 without augmentation), batch 32, fp16, COCO-pretrained YOLOX-Nano init.
 
+## Our own labels: the reviewers' sign boxes
+
+"Label our own photos" (above) comes from the review: the processing puts the phone detector's box of each sign on
+each photo it was seen on (`place.json` `sign.boxes`, process-sweep `signbox.py`); in the Reviewer a reviewer keeps,
+moves or draws the box (or says "no sign here"), confirms or rejects the sign (with a reason: not a sign, duplicate,
+other) and ticks the photos on which **every** traffic sign is boxed. At check-in the browser sends those photos and
+boxes to the server as a `training-set` upload (`labels.json`, schema `sign-labels/1`: QCVN codes and the sign's
+text, not class ids; server/README.md "Training sets").
+
+```
+$env:POI_CLOUD_URL = "https://<server>/files/"; $env:POI_CLOUD_TOKEN = "<a key with read>"
+python fetch_dataset.py --out D:\poi-capture-ml\data\reviewed_coco
+```
+
+takes the newest set per ride, keeps the ticked ("complete") photos only (a complete photo with no box is a
+negative), maps code + text to `classes.csv` (a photo with a code that has no class is left out whole and the code
+listed in `report.json`: add the class or leave it), applies the EXIF rotation and writes the same COCO layout as
+`prepare_vnts.py`, split by ride (`--val-every 5`, `--val-sessions`). `--zips DIR` builds from zips already downloaded.
+Tests: `python -m unittest discover -s ml/signs/tests`.
+
+Not handled yet: the privacy blur (faces, plates) may overlap a sign's box; such boxes are kept. To train, point an
+exp at both datasets (VNTS + reviewed) or merge their annotation files.
+
 ## Using the model (phone / scripts)
 
 ONNX, opset 12, static input `images` float32 [1,3,640,640], **BGR, 0-255, no normalisation**; the

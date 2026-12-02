@@ -23,13 +23,20 @@ Both speak [tus](https://tus.io/protocols/resumable-upload) 1.0 (core, creation,
 | `GET /files/<id>` | download a finished upload (always `application/octet-stream`, attachment) |
 | `POST` + `X-HTTP-Method-Override: PATCH` | accepted as a PATCH (Android's HTTP client has no PATCH; tusd does this too) |
 
-Upload metadata the clients send: `filename`, `filetype`, `type` (`raw-session` | `processed-result`), `sessionId`,
+Upload metadata the clients send: `filename`, `filetype`, `type` (`raw-session` | `processed-result` | `training-set`), `sessionId`,
 `name`, `kind` (`sweep` | `poi` | `indoor`), `target` (a sweep's purpose: `shops` | `addresses` | `signs`,
 docs/sweep-targets.md; missing = `shops`), `createdAt`, and from the phone `photoCount`; `street` (the ride's main
 street names, at most 3, ", "-joined, ≤ 120 chars) and `building` (an indoor walk's building name), from the phone
 (app 0.21.1+) and from processed results; `model` (processed results: the LLM that read the photos, from
 result.json `processing.model`). The server stores metadata as given; the web list reads `target`,
 `street` and `building` from it (filter and search before a ride is downloaded).
+
+**Training sets** (`type=training-set`, plan "reviewer decisions as training labels"): at check-in the Reviewer
+sends the session's traffic-sign boxes as the reviewer left them, with their photos (the processed result's, blurred):
+a zip of `labels.json` (`sign-labels/1`: per photo its file, `complete`, and boxes `{code, text, box, place, state}`,
+box = [x0, y0, x1, y1] fractions of the upright photo; QCVN codes, not class ids) and `images/<file>`. Metadata:
+`sessionId`, `name`, `resultAt`, `images`, `boxes`. A later check-in sends a newer one; the newest per session is the
+one used (`ml/signs/fetch_dataset.py`). "Delete ride" removes them with the ride.
 
 Finished uploads cannot be deleted through tus (the phone must not remove what the agent has not pulled yet);
 clean up `DATA_DIR` by hand (each upload is `<id>` + `<id>.json`).
@@ -217,8 +224,8 @@ Every request carries `Authorization: Bearer <token>` (CORS preflights excepted)
 
 | Scope | Label | Allows |
 |---|---|---|
-| `upload` | Send rides | create (`POST`), `HEAD`, `PATCH` uploads of any type except `processed-result` (phones: `raw-session`) |
-| `read` | View & download | `GET <BASE>/index.json`, `GET <BASE>/<id>` (every upload) |
+| `upload` | Send rides | create (`POST`), `HEAD`, `PATCH` uploads of any type except `processed-result` and `training-set` (phones: `raw-session`) |
+| `read` | View & download | `GET <BASE>/index.json`, `GET <BASE>/<id>` (every upload); create `training-set` uploads (the reviewer's check-in) |
 | `process` | Process rides | list and download (as `read`), and create / `HEAD` / `PATCH` `processed-result` uploads (the agent pipeline, `cloud.py`) |
 | `delete` | Delete uploads | `DELETE <BASE>/<id>` of any upload, finished ones included (R2 object and row) |
 | `release` | Release others' checkouts | end another key's review checkout (`DELETE /reviews/<s>/checkout`) or processing claim (`DELETE /processing/<s>`): a lead reviewer, without the admin token |

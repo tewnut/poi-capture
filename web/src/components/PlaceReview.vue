@@ -10,7 +10,8 @@ import { to } from '../router'
 import { keptPhotos, removedPhotos } from '../photos'
 import { confirmFields, pendingSuggestions, suggestionKind, missingStreet } from '../fields'
 import { t } from '../i18n'
-import type { Dataset, Place, Review, FieldKey, PinSource, PhotoEdits, CropRect } from '../types'
+import type { Dataset, Place, Review, FieldKey, PinSource, PhotoEdits, CropRect, Box, RejectReason } from '../types'
+import { boxOn, signPhotos } from '../trainingset'
 import { FIELD_KEYS, layerOf } from '../types'
 import { signSvg } from '../signArt'
 import { overRoad, postOf, postSigns } from '../signPosts'
@@ -167,8 +168,48 @@ const edited = computed(() => {
   return !!e && !!(e.removed?.length || e.added?.length || Object.keys(e.crops || {}).length || e.cover)
 })
 
+// a traffic sign: its box on each photo (training labels, trainingset.ts): kept, moved, drawn or "no sign here",
+// and the photos on which every sign is boxed
+const signRows = computed(() => (layer.value !== 'sign' ? [] : signPhotos(props.place).map((path) => {
+  const b = boxOn(props.place, r.value, path)
+  return { path, box: b.box, state: b.state, complete: !!r.value.complete?.includes(path) }
+})))
+const boxing = ref<{ path: string; url: string; rect: CropRect | null } | null>(null)
+async function editBox(path: string) {
+  if (ro.value) return
+  const url = await photoUrl(props.ds.id, path)
+  const b = boxOn(props.place, r.value, path).box
+  if (url) boxing.value = { path, url, rect: b ? [b[0], b[1], b[2] - b[0], b[3] - b[1]] : null }
+}
+async function setBox(path: string, v: { box: Box | null; state: 'ok' | 'moved' | 'added' | 'deleted' } | null) {
+  const m = { ...(r.value.signBoxes || {}) }
+  if (v) m[path] = v
+  else delete m[path]
+  r.value.signBoxes = Object.keys(m).length ? m : undefined
+  await save()
+}
+async function saveBox(rect: CropRect | null) {
+  const c = boxing.value
+  boxing.value = null
+  if (!c || !rect || ro.value) return
+  const box = [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]].map((v) => +v.toFixed(4)) as Box
+  await setBox(c.path, { box, state: boxOn(props.place, undefined, c.path).box ? 'moved' : 'added' })
+}
+async function toggleComplete(path: string) {
+  if (ro.value) return
+  const s = new Set(r.value.complete || [])
+  if (s.has(path)) s.delete(path)
+  else s.add(path)
+  r.value.complete = s.size ? [...s] : undefined
+  await save()
+}
+const boxStyle = (b: Box) => ({ left: `${b[0] * 100}%`, top: `${b[1] * 100}%`, width: `${(b[2] - b[0]) * 100}%`, height: `${(b[3] - b[1]) * 100}%` })
+const REASONS: RejectReason[] = ['not_a_sign', 'duplicate', 'other']
+async function setReason(x: RejectReason) { if (!ro.value) { r.value.rejectReason = x; await save() } }
+
 function onKey(e: KeyboardEvent) {
   if (cropping.value) { if (e.key === 'Escape') cropping.value = null; return }
+  if (boxing.value) { if (e.key === 'Escape') boxing.value = null; return }
   if (!full.value) return
   if (e.key === 'Escape') full.value = false
   if (e.key === 'ArrowRight') step(1)
@@ -289,6 +330,7 @@ const DECISION = { todo: 'decTodo', confirmed: 'decConfirmed', rejected: 'decRej
 async function rejectAsDupe(d: Dupe) {
   if (ro.value) return
   r.value.comment = duplicateComment(d, r.value.comment)
+  if (layer.value === 'sign') r.value.rejectReason = 'duplicate'
   await decide('rejected')
 }
 /** A value read on the photos: not one filled from Google / the website, nor the ride's road. */
@@ -363,6 +405,32 @@ const signArt = computed(() => signSvg(signCodeNow.value, r.value.fields.signTex
       <div v-if="edited" class="muted small">{{ t('photoEditsNote') }}</div>
     </div>
     <p v-if="place.note" class="note">{{ place.note }}</p>
+
+    <section v-if="signRows.length" class="signboxes">
+      <h3>{{ t('signBoxes') }}</h3>
+      <p class="muted small">{{ t('signBoxesHint') }}</p>
+      <div v-for="row in signRows" :key="row.path" class="sbrow">
+        <div class="sbthumb">
+          <Photo :ds="ds.id" :path="row.path" />
+          <div v-if="row.box" class="sbframe" :style="boxStyle(row.box)"></div>
+        </div>
+        <div class="sbside">
+          <span :class="['chip', row.box ? 'ok' : 'todo']">{{ t('box_' + (row.state || 'none')) }}</span>
+          <label class="small"><input type="checkbox" :checked="row.complete" :disabled="ro" @change="toggleComplete(row.path)" />
+            {{ t('allSignsBoxed') }}</label>
+          <span class="sbact">
+            <button class="secondary small" :disabled="ro" @click="editBox(row.path)">{{ row.box ? t('moveBox') : t('drawBox') }}</button>
+            <button v-if="row.box" class="ghost small" :disabled="ro" @click="setBox(row.path, { box: null, state: 'deleted' })">{{ t('noSignHere') }}</button>
+            <button v-if="row.state === 'moved' || row.state === 'added' || row.state === 'deleted'" class="ghost small"
+              :title="t('boxUndo')" :disabled="ro" @click="setBox(row.path, null)">↺</button>
+          </span>
+        </div>
+      </div>
+    </section>
+    <div v-if="layer === 'sign' && r.decision === 'rejected'" class="reasons small">
+      {{ t('rejectWhy') }}
+      <button v-for="x in REASONS" :key="x" :class="['chip', { on: r.rejectReason === x }]" :disabled="ro" @click="setReason(x)">{{ t('reason_' + x) }}</button>
+    </div>
 
     <section v-if="postMates.length" class="postmates">
       <h3>{{ t('postH_' + postKind) }}</h3>
@@ -467,6 +535,7 @@ const signArt = computed(() => signSvg(signCodeNow.value, r.value.fields.signTex
     </div>
 
     <CropEditor v-if="cropping" :url="cropping.url" :rect="cropping.rect" @save="saveCrop" @cancel="cropping = null" />
+    <CropEditor v-if="boxing" mode="box" :url="boxing.url" :rect="boxing.rect" @save="saveBox" @cancel="boxing = null" />
 
     <footer v-if="ro" class="rofoot muted small">{{ t('readOnlyHint') }}</footer>
     <footer v-else>
@@ -613,4 +682,15 @@ footer { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; bottom: 0; 
   .vbar span:last-child { flex-wrap: wrap; }
   .viewer { padding-top: env(safe-area-inset-top); }
 }
+.signboxes { margin-top: 14px; }
+.signboxes h3 { margin: 0 0 4px; font-size: 15px; }
+.sbrow { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.sbthumb { position: relative; width: 180px; flex: none; line-height: 0; }
+.sbthumb img { width: 100%; height: auto; border-radius: 6px; }
+.sbframe { position: absolute; outline: 2px solid #ff3b30; box-shadow: 0 0 0 1px #fff; pointer-events: none; }
+.sbside { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.sbact { display: flex; gap: 6px; flex-wrap: wrap; }
+.reasons { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.reasons .chip.on { outline: 2px solid var(--accent); }
+@media (max-width: 700px) { .sbthumb { width: 130px; } }
 </style>
