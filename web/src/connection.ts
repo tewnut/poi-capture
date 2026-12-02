@@ -348,11 +348,13 @@ export async function deleteRide(sessionId: string, f: typeof fetch = fetch): Pr
  * the review itself is saved already.
  */
 export async function uploadTrainingSet(d: Dataset, f: typeof fetch = fetch) {
-  const labels = signLabels(d, collect(d.id, state.reviews, state.removals).reviews, state.reviewer, new Date().toISOString())
-  if (!hasTrainingData(labels)) return
-  const images = labels.images.filter((i) => i.complete)
-  conn.training[d.id] = { state: 'sending', n: images.length }
+  let n = 0
   try {
+    const labels = signLabels(d, collect(d.id, state.reviews, state.removals).reviews, state.reviewer, new Date().toISOString())
+    if (!hasTrainingData(labels)) return
+    const images = labels.images.filter((i) => i.complete)
+    n = images.length
+    conn.training[d.id] = { state: 'sending', n }
     const z: Record<string, Uint8Array | [Uint8Array, { level: 0 | 6 }]> = {
       'labels.json': [strToU8(JSON.stringify({ ...labels, images })), { level: 6 }] }
     for (const img of images) {
@@ -368,7 +370,7 @@ export async function uploadTrainingSet(d: Dataset, f: typeof fetch = fetch) {
     }, undefined, f)
     conn.training[d.id] = { state: 'sent', n: images.length }
   } catch (e: any) {
-    conn.training[d.id] = { state: 'failed', n: images.length, error: e?.message || String(e) }
+    conn.training[d.id] = { state: 'failed', n, error: e?.message || String(e) }
   }
 }
 
