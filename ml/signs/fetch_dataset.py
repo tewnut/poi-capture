@@ -4,8 +4,9 @@ YOLOX reads, like prepare_vnts.py does for VNTS.
     python fetch_dataset.py --out D:/poi-capture-ml/data/reviewed_coco            (from the server)
     python fetch_dataset.py --out D:/poi-capture-ml/data/reviewed_coco --zips DIR (from zips already downloaded)
 
-Server: POI_CLOUD_URL (or --url) and POI_CLOUD_TOKEN (or --token-file), a key with "read" (process-sweep cloud.py);
-the zips are kept in <out>/_zips/ (an upload already there is not downloaded again).
+Server: POI_CLOUD_URL (or --url, the tus endpoint, e.g. https://host/files/) and POI_CLOUD_TOKEN (or --token-file), a
+key with "read"; the token is never printed. The zips are kept in <out>/_zips/ (an upload already there is not
+downloaded again). Standard library + Pillow; no other part of the repo needed.
 
 What is used:
   * per session the newest training set (a later check-in sends a newer one);
@@ -36,10 +37,12 @@ import os
 import re
 import shutil
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCRIPTS = os.path.join(HERE, '..', '..', '.claude', 'skills', 'process-sweep', 'scripts')
 SCHEMA = 'sign-labels/1'
 TYPE = 'training-set'
 
@@ -232,13 +235,40 @@ def _local(dir_):
     return [(s, p) for s, (_, p) in sorted(found.items())]
 
 
+class Server:
+    """The two calls needed: the listing (GET <base>index.json?type=) and a download (GET <base><id>)."""
+
+    def __init__(self, url, token):
+        self.base = url.rstrip('/') + '/'
+        self._token = token or None
+
+    def _get(self, url):
+        # own User-Agent: Cloudflare's edge refuses Python's default one (error 1010)
+        h = {'Tus-Resumable': '1.0.0', 'User-Agent': 'poi-capture-fetch-dataset/1'}
+        if self._token:
+            h['Authorization'] = 'Bearer ' + self._token
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=300)
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise SystemExit(f'GET {url}: {e.code} (set POI_CLOUD_TOKEN or --token-file: a key with "read")')
+            raise
+
+    def index(self, type_):
+        with self._get(self.base + 'index.json?' + urllib.parse.urlencode({'type': type_})) as r:
+            return json.load(r).get('uploads', [])
+
+    def download(self, upload_id, out_path):
+        with self._get(self.base + urllib.parse.quote(upload_id)) as r, open(out_path + '.part', 'wb') as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        os.replace(out_path + '.part', out_path)
+
+
 def _remote(a, cache):
-    sys.path.insert(0, os.path.abspath(SCRIPTS))
-    from cloud import Cloud
     if not a.url:
         raise SystemExit('no server: --url or POI_CLOUD_URL (or --zips DIR)')
     token = open(a.token_file, encoding='utf-8').read().strip() if a.token_file else os.environ.get('POI_CLOUD_TOKEN')
-    cloud = Cloud(a.url, token)
+    cloud = Server(a.url, token)
     picked = newest_per_session(cloud.index(TYPE))
     os.makedirs(cache, exist_ok=True)
     out = []
